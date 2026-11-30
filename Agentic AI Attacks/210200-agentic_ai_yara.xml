@@ -1,0 +1,30 @@
+<!--
+  Agentic AI attack detections: YARA matches from the ThreatDefence YARA rules
+  The rules are compiled into the agent's YARA ruleset (README.md, "YARA"); the scan output is decoded by
+  Yara/yara_decoders.xml (yara_info = rule name, yara_metadata = the rule's meta, file = scanned path).
+  Every ThreatDefence YARA rule carries author = "ThreatDefence" and confidence = "high" | "medium" | "low".
+  Source: ThreatDefence agentic-attack-detections (MIT), https://github.com/ThreatDefence/agentic-attack-detections
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="yara,agentic_ai,agentic_ai_yara,">
+
+  <!-- Child of the SOCFortress YARA match rule 200103 (level 12). High and medium confidence stay at 12. -->
+  <rule id="210200" level="12">
+    <if_sid>200103</if_sid>
+    <field name="yara_metadata" type="pcre2">author="ThreatDefence"</field>
+    <description>Agentic AI framework file (ThreatDefence YARA): $(yara_info) in $(file)</description>
+    <mitre>
+      <id>T1588.002</id>
+    </mitre>
+  </rule>
+
+  <rule id="210201" level="7">
+    <if_sid>210200</if_sid>
+    <field name="yara_metadata" type="pcre2">confidence="low"</field>
+    <description>Agentic AI framework file, low confidence (ThreatDefence YARA): $(yara_info) in $(file)</description>
+    <mitre>
+      <id>T1588.002</id>
+    </mitre>
+  </rule>
+
+</group>

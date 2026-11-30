@@ -1,0 +1,125 @@
+<!--
+  Agentic AI attack detections: AWS CloudTrail (Wazuh AWS module)
+  Written by hand from the ThreatDefence Sigma rules and correlations named in each comment.
+  Source: ThreatDefence agentic-attack-detections (MIT), https://github.com/ThreatDefence/agentic-attack-detections
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+
+  Parents: stock 80200 (every AWS event) and the CloudTrail chain 80202 (L3, event name in the aws-eventnames CDB
+  list) -> 80203 (L4, any errorCode) -> 80250 (L5, AccessDenied). Whichever claims the event, these rules are tried
+  as its children, so they are final and the burst rules below can count them (if_matched_sid only counts events
+  whose final rule is the counted one). The base rules are level 4 and 5 so they never lower a stock level.
+-->
+<group name="amazon,aws,aws_cloudtrail,agentic_ai,">
+
+  <!-- behaviors/sigma/cloud/aws/aws_cloudtrail_dryrun_events.yml | Sigma 7411689a-c171-519a-a539-429dbb24c823 -->
+  <rule id="210100" level="4">
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.eventSource" type="pcre2">^ec2\.amazonaws\.com$</field>
+    <field name="aws.errorCode" type="pcre2">^Client\.DryRunOperation$</field>
+    <description>Agentic AI behavior: EC2 DryRun permission test ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1580</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>agentic_ai_behavior,</group>
+  </rule>
+
+  <!-- behaviors/sigma/cloud/aws/aws_cloudtrail_access_denied.yml | Sigma b0405c56-6546-5465-8f63-bda6bf3ece54 -->
+  <rule id="210101" level="5">
+    <if_sid>80200, 80202, 80203, 80250</if_sid>
+    <field name="aws.errorCode" type="pcre2">^(?:AccessDenied|AccessDeniedException|UnauthorizedOperation|Client\.UnauthorizedOperation)$</field>
+    <description>Agentic AI behavior: AWS API call denied ($(aws.eventSource) $(aws.eventName)) for $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1580</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>agentic_ai_behavior,</group>
+  </rule>
+
+  <!-- frameworks/artex/sigma/cloud/aws/aws_cloudtrail_artex_user_agent.yml | Sigma ea96b8da-687c-502e-b65b-938836e55638 -->
+  <rule id="210102" level="12">
+    <if_sid>80200, 80202, 80203, 80250</if_sid>
+    <field name="aws.userAgent" type="pcre2">(?i)(?:artex-readonly/|artex-pentest/|artex-audit/|artex-verify/|artex-spawn/|ARTEX-worker/|artex-enrich/|artex-i21861-canary|artex-agent|artex-judge-|ARTeX-authorized-pentest|Mozilla/5\.0 ARTeX|Mozilla/5\.0 \(ARTEX\)|ArtExVerify/|ArtEx/1\.0|scopeweaver|spa-api-recon)</field>
+    <description>Agentic AI framework ARTEX: ARTEX user agent in AWS CloudTrail ($(aws.eventName)) for $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1580</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>agentic_ai_framework,agentic_ai_artex,</group>
+  </rule>
+
+  <!-- frameworks/artex/sigma/cloud/aws/aws_cognito_signup_artex_artifacts.yml | Sigma d5e48c3b-e7a2-595f-80f1-5fe5e2602d4f
+       (part 1 of 2: the error message names the artifact) -->
+  <rule id="210103" level="12">
+    <if_sid>80200, 80202, 80203, 80250</if_sid>
+    <field name="aws.eventSource" type="pcre2">^cognito-idp\.amazonaws\.com$</field>
+    <field name="aws.eventName" type="pcre2">^SignUp$</field>
+    <field name="aws.errorMessage" type="pcre2">(?i)(?:custom:isAdmin|artex-)</field>
+    <description>Agentic AI framework ARTEX: Cognito sign-up with ARTEX artifacts from $(aws.sourceIPAddress)</description>
+    <mitre>
+      <id>T1078.004</id>
+      <id>T1136.003</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>agentic_ai_framework,agentic_ai_artex,</group>
+  </rule>
+
+  <!-- (part 2 of 2: the sign-up asks for the custom:isAdmin attribute) -->
+  <rule id="210104" level="12">
+    <if_sid>80200, 80202, 80203, 80250</if_sid>
+    <field name="aws.eventSource" type="pcre2">^cognito-idp\.amazonaws\.com$</field>
+    <field name="aws.eventName" type="pcre2">^SignUp$</field>
+    <field name="aws.requestParameters.userAttributes" type="pcre2">(?i)custom:isAdmin</field>
+    <description>Agentic AI framework ARTEX: Cognito sign-up with ARTEX artifacts from $(aws.sourceIPAddress)</description>
+    <mitre>
+      <id>T1078.004</id>
+      <id>T1136.003</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>agentic_ai_framework,agentic_ai_artex,</group>
+  </rule>
+
+  <!-- general/sigma/cloud/aws/aws_cloudtrail_filterlogevents_secret_search.yml | Sigma 510a5a9c-a361-513d-b3f4-52af66cdf912 -->
+  <rule id="210105" level="10">
+    <if_sid>80200, 80202, 80203, 80250</if_sid>
+    <field name="aws.eventSource" type="pcre2">^logs\.amazonaws\.com$</field>
+    <field name="aws.eventName" type="pcre2">^FilterLogEvents$</field>
+    <field name="aws.requestParameters.filterPattern" type="pcre2">(?i)(?:password|AKIA|secret|token)</field>
+    <description>Agentic attack step (general intrusion): CloudWatch Logs searched for secrets by $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1552</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>agentic_ai_general,</group>
+  </rule>
+
+  <!-- behaviors/sigma/correlations/aws_dryrun_burst.yml | Sigma 0786eda9-e147-504c-8520-874a7562ee4b
+       10 or more DryRun tests (210100) from one identity in 5 minutes. -->
+  <rule id="210110" level="12" frequency="10" timeframe="300">
+    <if_matched_sid>210100</if_matched_sid>
+    <same_field>aws.userIdentity.arn</same_field>
+    <description>Agentic AI behavior: burst of EC2 DryRun permission tests by $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1580</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>agentic_ai_behavior,</group>
+  </rule>
+
+  <!-- behaviors/sigma/correlations/aws_access_denied_sweep.yml | Sigma 8826ae5f-27a0-5062-9cd5-4b14e969fa2c
+       Upstream: 15 or more distinct denied API names from one identity in 10 minutes. Wazuh cannot count distinct
+       values; different_field counts the earlier denied calls whose API name differs from the current one, so a
+       loop on one API never fires and a sweep across 15 APIs does. -->
+  <rule id="210111" level="12" frequency="15" timeframe="600">
+    <if_matched_sid>210101</if_matched_sid>
+    <same_field>aws.userIdentity.arn</same_field>
+    <different_field>aws.eventName</different_field>
+    <description>Agentic AI behavior: AWS access denied sweep across many APIs by $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1580</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>agentic_ai_behavior,</group>
+  </rule>
+
+</group>

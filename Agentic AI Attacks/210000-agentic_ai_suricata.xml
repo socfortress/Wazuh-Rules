@@ -1,0 +1,39 @@
+<!--
+  Agentic AI attack detections: alerts from the ThreatDefence Suricata ruleset (eve.json)
+  The ruleset runs in Suricata (README.md, "Suricata"). Its messages start with "TD " and its SIDs are 3800000-3899999.
+  These rules replace the classtype-based level of 100003/100004/100005 with the level of the ruleset's own
+  confidence metadata: High 12, Medium 10, Low 7 (Low is context, such as AI agent CLI user agents).
+  Source: ThreatDefence agentic-attack-detections (MIT), https://github.com/ThreatDefence/agentic-attack-detections
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="suricata,agentic_ai,agentic_ai_network,">
+
+  <!-- Parents: stock 86601 (every Suricata alert) and the SOCFortress severity rules 100003/100004/100005 in
+       100002-suricata.xml. Whichever of them claims the alert first, 210000 is tried as its child and ends up final.
+       Medium confidence (and an alert without the metadata) stays at 10. -->
+  <rule id="210000" level="10">
+    <if_sid>86601, 100003, 100004, 100005</if_sid>
+    <field name="alert.signature_id" type="pcre2">^38\d{5}$</field>
+    <field name="alert.signature" type="pcre2">^TD </field>
+    <description>Agentic AI attack signature (ThreatDefence): $(alert.signature)</description>
+    <options>no_full_log</options>
+    <group>agentic_ai_network_alert,</group>
+  </rule>
+
+  <rule id="210001" level="12">
+    <if_sid>210000</if_sid>
+    <field name="alert.metadata.confidence" type="pcre2">(?i)\bhigh\b</field>
+    <description>Agentic AI attack signature, high confidence (ThreatDefence): $(alert.signature)</description>
+    <options>no_full_log</options>
+    <group>agentic_ai_network_alert,</group>
+  </rule>
+
+  <rule id="210002" level="7">
+    <if_sid>210000</if_sid>
+    <field name="alert.metadata.confidence" type="pcre2">(?i)\blow\b</field>
+    <description>Agentic AI context, low confidence (ThreatDefence): $(alert.signature)</description>
+    <options>no_full_log</options>
+    <group>agentic_ai_network_context,</group>
+  </rule>
+
+</group>
