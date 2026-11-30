@@ -1,0 +1,3 @@
+# For tools/build_rules.py and tests/cases.py (tested with PyYAML 6.0.4 and pySigma 2.2.0 on Python 3.13)
+PyYAML>=6
+pySigma>=1.0,<3

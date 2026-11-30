@@ -98,6 +98,7 @@ Below are the current rules and integrations currently contained within this rep
 * [Powershell](https://github.com/socfortress/Wazuh-Rules/tree/main/Windows%20Powershell)
 * [Crowdstrike](https://github.com/socfortress/Wazuh-Rules/tree/main/Crowdstrike)
 * [Alienvault](https://github.com/socfortress/Wazuh-Rules/tree/main/Domain%20Stats)
+* [Agentic AI Attacks](https://github.com/socfortress/Wazuh-Rules/tree/main/Agentic%20AI%20Attacks) (AI agent attack frameworks, from [ThreatDefence agentic-attack-detections](https://github.com/ThreatDefence/agentic-attack-detections))
 * Tessian - WIP
 
 ### Roadmap
