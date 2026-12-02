@@ -1,0 +1,488 @@
+<!--
+  Office 365: business email compromise and tenant tampering (202500-202599)
+
+  These rules are for Wazuh's built-in office365 module (ossec.conf <office365>, fields
+  office365.*, stock rules 91531-91650). The 108000 rules in this folder are for the SOCFortress
+  office_365.py integration (fields office_365.*); the two can run side by side.
+
+  Wazuh's own office365 rules keep audit events at level 3-10 and have no rule for mail
+  forwarding, app consent or MFA changes. These add them at 12+.
+
+  Field formats were checked against a week of a real tenant's audit events (Exchange admin,
+  Entra ID directory, Purview and Copilot records). Most of the operations themselves were not
+  seen in that week, so their exact names come from Microsoft's documentation. A replay of 5,191
+  real events raised no alert from these rules.
+
+  Needs the module's subscriptions Audit.Exchange, Audit.AzureActiveDirectory and Audit.General
+  (Copilot and Purview records, needed by 202529 and 202531). See README.md.
+
+  Wazuh does not keep key order inside list items when matching (for example
+  ModifiedProperties), so patterns that span a name and its value accept both orders.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="office365,office365_bec,">
+
+  <!-- Exchange: inbox rules that forward or redirect mail (T1114.003). -->
+  <rule id="202500" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(New-InboxRule|Set-InboxRule|UpdateInboxRules)$</field>
+    <field name="office365.Parameters" type="pcre2">(?i)"(ForwardTo|ForwardAsAttachmentTo|RedirectTo)"</field>
+    <description>Office 365: inbox rule forwards or redirects mail for $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1114.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: inbox rules that hide mail (delete, or move to RSS / Archive / Deleted Items). -->
+  <rule id="202501" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(New-InboxRule|Set-InboxRule|UpdateInboxRules)$</field>
+    <field name="office365.Parameters" type="pcre2">(?i)"(DeleteMessage|SoftDeleteMessage)"[^}]*"(True|1)"|"MoveToFolder"[^}]*"(RSS|RSS Feeds|RSS Subscriptions|Archive|Deleted Items|Conversation History)"</field>
+    <description>Office 365: inbox rule hides mail for $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1564.008</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: mailbox-level forwarding. -->
+  <rule id="202502" level="13">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Set-Mailbox$</field>
+    <field name="office365.Parameters" type="pcre2">(?i)"(ForwardingSmtpAddress|ForwardingAddress)"</field>
+    <description>Office 365: mailbox forwarding set on $(office365.ObjectId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1114.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: consent to an application (illicit consent grant, T1528). -->
+  <rule id="202503" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Consent to application\.?$</field>
+    <description>Office 365: $(office365.UserId) consented to an application</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1528</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: a privileged admin role granted (raises stock 91711). -->
+  <rule id="202504" level="12">
+    <if_sid>91711</if_sid>
+    <field name="office365.ModifiedProperties" type="pcre2">(?i)(Global|Privileged Role|Privileged Authentication|Security|Exchange|SharePoint|Teams|User|Application|Cloud Application|Authentication|Authentication Extensibility|Conditional Access|Helpdesk|Password|Hybrid Identity|Domain Name|External Identity Provider|Intune|Cloud Device|Lifecycle Workflows|B2C IEF Keyset) Administrator|Directory Writers|Application Developer</field>
+    <description>Office 365: privileged admin role granted by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: credentials added to a service principal (raises stock 91714). -->
+  <rule id="202505" level="12">
+    <if_sid>91714</if_sid>
+    <description>Office 365: credentials added to a service principal by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1098.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: FullAccess to a mailbox (raises stock 91725). -->
+  <rule id="202506" level="12">
+    <if_sid>91725</if_sid>
+    <description>Office 365: FullAccess to a mailbox granted by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1098.002</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: a user's MFA methods changed or removed (T1556.006). -->
+  <rule id="202507" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(Update user\.?|Delete user registered security info\.?|User deleted security info|Admin deleted security info)$</field>
+    <field name="office365.ModifiedProperties" type="pcre2">(?i)StrongAuthentication(Method|PhoneAppDetail|UserDetails)|security info</field>
+    <description>Office 365: MFA methods changed for $(office365.ObjectId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1556.006</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: mailbox auditing bypassed or admin audit logging turned off (T1562.008). -->
+  <rule id="202508" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(Set-MailboxAuditBypassAssociation|Set-AdminAuditLogConfig)$</field>
+    <field name="office365.Parameters" type="pcre2">(?i)"(AuditBypassEnabled|AdminAuditLogEnabled|UnifiedAuditLogIngestionEnabled)"</field>
+    <description>Office 365: audit logging bypassed or changed by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <!-- ===== Data loss prevention. Wazuh keeps DLP rule matches at level 3. Two kinds are raised:
+       a High-severity match visible outside the organisation, and a High-severity match on
+       credentials. Every other match stays at 3 (stored, searchable). Microsoft repeats a match
+       several times under one IncidentId, so expect more than one alert per incident. Wazuh
+       shows PolicyDetails (a list) Python-style, 'Severity': 'High', so the patterns accept
+       either quote. ===== -->
+
+  <!-- High-severity DLP match in mail that people outside can see. -->
+  <rule id="202510" level="12">
+    <if_sid>91532, 91542, 91543</if_sid>
+    <field name="office365.Operation" type="pcre2">(?i)^DlpRuleMatch$</field>
+    <field name="office365.PolicyDetails" type="pcre2">["']Severity["']:\s*["']High["']</field>
+    <field name="office365.ExchangeMetaData.IsViewableByExternalUsers" type="pcre2">(?i)^true$</field>
+    <description>Office 365 DLP: sensitive data in mail visible outside the organisation, from $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>dlp,</group>
+    <mitre>
+      <id>T1567</id>
+    </mitre>
+  </rule>
+
+  <!-- High-severity DLP match in a SharePoint or OneDrive file that people outside can see. -->
+  <rule id="202512" level="12">
+    <if_sid>91532, 91542, 91543</if_sid>
+    <field name="office365.Operation" type="pcre2">(?i)^DlpRuleMatch$</field>
+    <field name="office365.PolicyDetails" type="pcre2">["']Severity["']:\s*["']High["']</field>
+    <field name="office365.SharePointMetaData.IsViewableByExternalUsers" type="pcre2">(?i)^true$</field>
+    <description>Office 365 DLP: sensitive file visible outside the organisation, owned by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>dlp,</group>
+    <mitre>
+      <id>T1567</id>
+    </mitre>
+  </rule>
+
+  <!-- High-severity DLP match on credentials (passwords, keys, tokens), internal too. -->
+  <rule id="202511" level="12">
+    <if_sid>91532, 91542, 91543</if_sid>
+    <field name="office365.Operation" type="pcre2">(?i)^DlpRuleMatch$</field>
+    <field name="office365.PolicyDetails" type="pcre2">["']Severity["']:\s*["']High["']</field>
+    <field name="office365.PolicyDetails" type="pcre2">["']SensitiveInformationTypeName["']:\s*["'](All Credential Types|General Password|User Login Credentials|Client Secret / Api Key|Azure Storage Account Key[^"']*|Microsoft Entra Client Access Token|[^"']*(Password|Credential|Secret|Token|Private Key|Access Key)[^"']*)["']</field>
+    <description>Office 365 DLP: credentials shared in $(office365.Workload) by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>dlp,</group>
+    <mitre>
+      <id>T1552</id>
+    </mitre>
+  </rule>
+
+  <!-- ===== Tenant configuration, mail flow and identity changes. ===== -->
+
+  <!-- Exchange: anti-phishing rule or policy removed or disabled. -->
+  <rule id="202520" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(Remove-AntiPhishRule|Disable-AntiPhishRule|Remove-AntiPhishPolicy)$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: anti-phishing protection removed or disabled by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: accepted or federated domains changed (domain trust). -->
+  <rule id="202521" level="13">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(New-AcceptedDomain|Set-AcceptedDomain|Remove-AcceptedDomain|New-FederatedDomain|Add-FederatedDomain|Remove-FederatedDomain|Set-MsolDomainFederationSettings)$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: accepted or federated domain changed ($(office365.Operation)) by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1484.002</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: a domain switched to federated, or its federation settings changed (Golden SAML set-up). -->
+  <rule id="202522" level="13">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(Set domain authentication|Set federation settings on domain)\.?$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: domain authentication or federation changed by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1484.002</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: a new custom domain added to the tenant. -->
+  <rule id="202523" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(Add unverified domain|Add domain to company|Add verified domain)\.?$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: domain added to the tenant by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1484.002</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: management role assigned (for example ApplicationImpersonation). -->
+  <rule id="202524" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^New-ManagementRoleAssignment$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: Exchange management role assigned by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: the role lets its holder read or export any mailbox. -->
+  <rule id="202525" level="13">
+    <if_sid>202524</if_sid>
+    <field name="office365.Parameters" type="pcre2">(?i)ApplicationImpersonation|Mailbox Import Export</field>
+    <description>Office 365: ApplicationImpersonation or Mailbox Import Export role assigned by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1098</id>
+      <id>T1114.002</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: new mail flow (transport) rule; a common way to copy or redirect mail. -->
+  <rule id="202526" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^New-TransportRule$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: mail transport rule created by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1114.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: an existing transport rule changed to copy or redirect mail -->
+  <rule id="202527" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Set-TransportRule$</field>
+    <field name="office365.Parameters" type="pcre2">(?i)"(BlindCopyTo|RedirectMessageTo|AddToRecipients|CopyTo|AddManagerAsRecipientType)"</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: mail transport rule set to copy or redirect mail by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1114.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: transport rule removed or disabled. -->
+  <rule id="202528" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(Remove-TransportRule|Disable-TransportRule)$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: mail transport rule removed or disabled by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange or Purview: DLP policy or rule deleted (Purview cmdlets are RecordType 18). -->
+  <rule id="202529" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(Remove-DlpPolicy|Remove-DlpCompliancePolicy|Remove-DlpComplianceRule)$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: data loss prevention policy removed by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Exchange: malware filter policy or rule removed or disabled. -->
+  <rule id="202530" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^(Remove-MalwareFilterPolicy|Remove-MalwareFilterRule|Disable-MalwareFilterRule)$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: malware filter removed or disabled by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Copilot: Microsoft flagged a prompt as a jailbreak attempt. -->
+  <rule id="202531" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^CopilotInteraction$</field>
+    <field name="office365.CopilotEventData.Messages" type="pcre2">"JailbreakDetected":\s*true</field>
+    <description>Office 365: Copilot jailbreak attempt by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Copilot,</group>
+    <mitre>
+      <id>T1562</id>
+    </mitre>
+  </rule>
+
+  <!-- Known mail-harvesting apps by application ID: Supermailer, Spike, SigParser, PerfectData, Fastmail, CloudSponge. Matches the ID anywhere in the event (AppId, ClientAppId, consent targets). -->
+  <rule id="202532" level="12">
+    <if_sid>91532</if_sid>
+    <match type="pcre2">(?i)a245e8c0-b53c-4b67-9b45-751d1dff8e6b|946c777c-bc85-489e-b034-392389ae23d6|caffae8c-0882-4c81-9a27-d1803af53a40|ff8d92dc-3d82-41d6-bcbd-b9174d163620|77468577-4f6e-40e7-b745-11d3d0c28095|a43e5392-f48b-46a4-a0f1-098b5eeb4757</match>
+    <description>Office 365: mail-harvesting application used ($(office365.Operation)) for $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>Exchange,</group>
+    <mitre>
+      <id>T1114.002</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: an app given Exchange full_access_as_app, which reads every mailbox. -->
+  <rule id="202533" level="13">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Add app role assignment to service principal\.?$</field>
+    <field name="office365.ModifiedProperties" type="pcre2">full_access_as_app</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: full_access_as_app (every mailbox) granted to an application by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: per-user MFA disabled. -->
+  <rule id="202534" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Disable Strong Authentication\.?$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: MFA disabled for $(office365.ObjectId) by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1556.006</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: a user's SourceAnchor (ImmutableId) changed; lets a federated identity take over the account. -->
+  <rule id="202535" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Update user\.?$</field>
+    <field name="office365.ModifiedProperties" type="pcre2">SourceAnchor</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: SourceAnchor (on-premises link) changed for $(office365.ObjectId) by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: custom directory role created with privileged permissions. -->
+  <rule id="202536" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Add role definition\.?$</field>
+    <field name="office365.ModifiedProperties" type="pcre2">(?i)IsPrivileged[^{}]{0,80}true|true[^{}]{0,80}IsPrivileged</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: privileged custom role created by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: the user reported an MFA request or sign-in as not legitimate. -->
+  <rule id="202537" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^User reported unusual sign-in event as not legitimate\.?$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: $(office365.UserId) reported a sign-in as not theirs</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: Privileged Identity Management role settings changed (for example approval or MFA on activation). -->
+  <rule id="202538" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Update role setting in PIM\.?$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: PIM role setting changed by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: conditional access policy deleted. Exchange's own Set-ConditionalAccessPolicy sync is not this. -->
+  <rule id="202539" level="12">
+    <if_sid>91532</if_sid>
+    <field name="office365.Operation" type="pcre2">^Delete conditional access policy\.?$</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: conditional access policy deleted by $(office365.UserId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1556</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: an app, not a person, added a role member (stock 91711); PIM activations excluded. -->
+  <rule id="202540" level="12">
+    <if_sid>91711</if_sid>
+    <field name="office365.UserId" type="pcre2">^ServicePrincipal_</field>
+    <field name="office365.Actor" type="pcre2" negate="yes">MS-PIM</field>
+    <field name="office365.ResultStatus" type="pcre2">(?i)^(true|success|succeeded)$</field>
+    <description>Office 365: an application added a member to a directory role</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: a PIM activation of a privileged role; expected, kept below the alert threshold. -->
+  <rule id="202541" level="5">
+    <if_sid>202504</if_sid>
+    <field name="office365.Actor" type="pcre2">MS-PIM</field>
+    <description>Office 365: privileged role activated through PIM for $(office365.ObjectId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Entra ID: Microsoft's own services refreshing Authenticator app details (about 9 times a
+       week on a test tenant) are not an MFA change. An app changing the methods themselves still alerts. -->
+  <rule id="202542" level="3">
+    <if_sid>202507</if_sid>
+    <field name="office365.UserId" type="pcre2">^ServicePrincipal_</field>
+    <field name="office365.ModifiedProperties" type="pcre2" negate="yes">(?i)StrongAuthentication(Method|UserDetails)|security info</field>
+    <description>Office 365: Authenticator app details refreshed by a Microsoft service for $(office365.ObjectId)</description>
+    <options>no_full_log</options>
+    <group>AzureActiveDirectory,</group>
+  </rule>
+
+</group>

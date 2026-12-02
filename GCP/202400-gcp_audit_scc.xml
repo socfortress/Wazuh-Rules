@@ -1,0 +1,429 @@
+<!--
+  Google Cloud: Cloud Audit Logs and Security Command Center (202400-202499)
+
+  Wazuh's own gcp rules keep Cloud Audit Logs at level 3 or below, and have no rule for IAM
+  policy changes or for Security Command Center findings; their one common level-12 rule is a
+  Cloud DNS query answered SERVFAIL. These raise the events that matter to 12+ and lower
+  SERVFAIL to 5.
+
+  Needs Wazuh's gcp-pubsub module (ossec.conf <gcp-pubsub>) reading a subscription that gets the
+  Cloud Audit Logs (a log sink) and, for findings, a Security Command Center notification config.
+  See README.md.
+
+  Each rule is a child of the stock rule an event ends on, so Wazuh's own alerts for everything
+  else are unchanged. Failed calls (severity ERROR, stock 65043) are not raised, except 202417.
+  Wazuh does not keep key order inside a list item when it matches, so a pattern that ties a
+  value to its action ("ADD" and allUsers in one binding change) uses lookaheads or accepts both
+  orders.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="gcp,">
+
+  <!-- Audit logging turned off for a service (Data Access logs removed). -->
+  <rule id="202400" level="13">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)setiampolicy$</field>
+    <field name="gcp.protoPayload.serviceData.policyDelta.auditConfigDeltas" type="pcre2">"action":\s*"REMOVE"</field>
+    <description>Google Cloud: audit logging turned off by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <!-- Privilege: owner-level and administrator roles granted on a project, folder or
+       organisation. -->
+  <rule id="202401" level="13">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)setiampolicy$</field>
+    <field name="gcp.protoPayload.serviceData.policyDelta.bindingDeltas" type="pcre2">\{[^{}]*"action":\s*"ADD"[^{}]*"role":\s*"roles/(owner|editor|resourcemanager\.(organizationAdmin|folderAdmin|projectIamAdmin)|iam\.(securityAdmin|organizationRoleAdmin))"|\{[^{}]*"role":\s*"roles/(owner|editor|resourcemanager\.(organizationAdmin|folderAdmin|projectIamAdmin)|iam\.(securityAdmin|organizationRoleAdmin))"[^{}]*"action":\s*"ADD"</field>
+    <description>Google Cloud: owner or administrator role granted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Privilege: the right to act as a service account (impersonation, keys). -->
+  <rule id="202402" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)setiampolicy$</field>
+    <field name="gcp.protoPayload.serviceData.policyDelta.bindingDeltas" type="pcre2">\{[^{}]*"action":\s*"ADD"[^{}]*"role":\s*"roles/iam\.(serviceAccountTokenCreator|serviceAccountUser|workloadIdentityUser|serviceAccountKeyAdmin|serviceAccountAdmin)"|\{[^{}]*"role":\s*"roles/iam\.(serviceAccountTokenCreator|serviceAccountUser|workloadIdentityUser|serviceAccountKeyAdmin|serviceAccountAdmin)"[^{}]*"action":\s*"ADD"</field>
+    <description>Google Cloud: service account impersonation granted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- Exposure: a Cloud Storage bucket opened to everyone. -->
+  <rule id="202403" level="13">
+    <if_sid>65061</if_sid>
+    <field name="gcp.protoPayload.serviceData.policyDelta.bindingDeltas" type="pcre2">\{[^{}]*"action":\s*"ADD"[^{}]*"member":\s*"(allUsers|allAuthenticatedUsers)"|\{[^{}]*"member":\s*"(allUsers|allAuthenticatedUsers)"[^{}]*"action":\s*"ADD"</field>
+    <description>Google Cloud: storage bucket $(gcp.resource.labels.bucket_name) made public by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_storage,</group>
+    <mitre>
+      <id>T1530</id>
+    </mitre>
+  </rule>
+
+  <!-- Visibility: log sinks and buckets deleted or disabled, logs excluded. -->
+  <rule id="202404" level="13">
+    <if_sid>65056, 65057</if_sid>
+    <description>Google Cloud: logging sink or log bucket deleted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_logging,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <rule id="202405" level="13">
+    <if_sid>65062</if_sid>
+    <field name="gcp.protoPayload.request.sink.disabled">^true$</field>
+    <description>Google Cloud: logging sink disabled by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_logging,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <rule id="202406" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.logging\.v\d+\.ConfigServiceV\d+\.CreateExclusion$</field>
+    <description>Google Cloud: log exclusion created by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_logging,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <!-- Credentials: a service account key made. -->
+  <rule id="202407" level="12">
+    <if_sid>65071</if_sid>
+    <description>Google Cloud: service account key created by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1098.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Exposure: a firewall rule open to the whole internet. -->
+  <rule id="202408" level="12">
+    <if_sid>65053, 65055</if_sid>
+    <field name="gcp.protoPayload.request.sourceRanges" type="pcre2">(^|[^0-9.])0\.0\.0\.0/0|::/0</field>
+    <description>Google Cloud: firewall rule open to the internet, by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_network,</group>
+    <mitre>
+      <id>T1562.007</id>
+    </mitre>
+  </rule>
+
+  <!-- Access granted to a consumer Google account (gmail.com, googlemail.com, googlegroups.com). -->
+  <rule id="202409" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)setiampolicy$</field>
+    <field name="gcp.protoPayload.serviceData.policyDelta.bindingDeltas" type="pcre2">(?i)\{(?=[^{}]*"action":\s*"ADD")(?=[^{}]*"member":\s*"[a-z]+:[^"]*@(gmail|googlemail|googlegroups)\.com")[^{}]*\}</field>
+    <description>Google Cloud: personal Google account given access by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- Security Command Center misconfiguration findings (Security Health Analytics and others):
+       every one recorded at 7; high and critical ones raised while active and not muted. -->
+  <rule id="202410" level="7">
+    <if_sid>65000</if_sid>
+    <field name="gcp.finding.findingClass">^MISCONFIGURATION$</field>
+    <description>Google Cloud Security Command Center misconfiguration: $(gcp.finding.category) ($(gcp.finding.severity), $(gcp.finding.state))</description>
+    <options>no_full_log</options>
+    <group>gcp_scc,</group>
+  </rule>
+
+  <rule id="202434" level="12">
+    <if_sid>202410</if_sid>
+    <field name="gcp.finding.severity" type="pcre2">^(HIGH|CRITICAL)$</field>
+    <description>Google Cloud Security Command Center misconfiguration, $(gcp.finding.severity): $(gcp.finding.category)</description>
+    <options>no_full_log</options>
+    <group>gcp_scc,</group>
+  </rule>
+
+  <!-- Security Command Center threats (Event Threat Detection and others): every one recorded at
+       7; high and critical ones raised while active and not muted. -->
+  <rule id="202411" level="7">
+    <if_sid>65000</if_sid>
+    <field name="gcp.finding.findingClass">^THREAT$</field>
+    <description>Google Cloud Security Command Center threat: $(gcp.finding.category)</description>
+    <options>no_full_log</options>
+    <group>gcp_scc,</group>
+  </rule>
+
+  <rule id="202412" level="12">
+    <if_sid>202411</if_sid>
+    <field name="gcp.finding.severity">^HIGH$</field>
+    <description>Google Cloud Security Command Center threat, high: $(gcp.finding.category)</description>
+    <options>no_full_log</options>
+    <group>gcp_scc,</group>
+  </rule>
+
+  <rule id="202413" level="13">
+    <if_sid>202411</if_sid>
+    <field name="gcp.finding.severity">^CRITICAL$</field>
+    <description>Google Cloud Security Command Center threat, critical: $(gcp.finding.category)</description>
+    <options>no_full_log</options>
+    <group>gcp_scc,</group>
+  </rule>
+
+  <rule id="202414" level="5">
+    <if_sid>202412, 202413, 202434</if_sid>
+    <field name="gcp.finding.state">^INACTIVE$</field>
+    <description>Google Cloud Security Command Center finding no longer active: $(gcp.finding.category)</description>
+    <options>no_full_log</options>
+    <group>gcp_scc,</group>
+  </rule>
+
+  <rule id="202415" level="5">
+    <if_sid>202412, 202413, 202434</if_sid>
+    <field name="gcp.finding.mute">^MUTED$</field>
+    <description>Google Cloud Security Command Center finding muted: $(gcp.finding.category)</description>
+    <options>no_full_log</options>
+    <group>gcp_scc,</group>
+  </rule>
+
+  <!-- Audit logging: a principal exempted, so its actions are no longer logged. -->
+  <rule id="202416" level="13">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)setiampolicy$</field>
+    <field name="gcp.protoPayload.serviceData.policyDelta.auditConfigDeltas" type="pcre2">\{(?=[^{}]*"action":\s*"ADD")(?=[^{}]*"exemptedMember")[^{}]*\}</field>
+    <description>Google Cloud: account exempted from audit logging by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <!-- The one failed call raised (severity ERROR, stock 65043): someone tried to turn off all
+       audit logging. -->
+  <rule id="202417" level="12">
+    <if_sid>65043</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)setiampolicy$</field>
+    <field name="gcp.protoPayload.serviceData.policyDelta.auditConfigDeltas" type="pcre2">\{(?=[^{}]*"action":\s*"REMOVE")(?=[^{}]*"service":\s*"allServices")[^{}]*\}</field>
+    <description>Google Cloud: failed attempt to turn off audit logging for all services, by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <!-- Credentials: an API key's value read. A Data Access log: needs ADMIN_READ audit logs for
+       apikeys.googleapis.com in the sink. -->
+  <rule id="202418" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.api\.apikeys\.v\d+\.ApiKeys\.GetKeyString$</field>
+    <description>Google Cloud: API key value read by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_credentials,</group>
+    <mitre>
+      <id>T1552</id>
+    </mitre>
+  </rule>
+
+  <!-- Credentials: Google found a service account key exposed in public and disabled it. -->
+  <rule id="202419" level="13">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.iam\.admin\.v\d+\.DisableServiceAccountKey$</field>
+    <match type="pcre2">gcp-compromised-key-response@system\.gserviceaccount\.com</match>
+    <description>Google Cloud: Google disabled a leaked service account key ($(gcp.protoPayload.resourceName))</description>
+    <options>no_full_log</options>
+    <group>gcp_credentials,</group>
+    <mitre>
+      <id>T1552</id>
+    </mitre>
+  </rule>
+
+  <!-- Cloud DNS SERVFAIL (stock 65020, level 12): a name server problem, not an attack. Kept,
+       at level 5. -->
+  <rule id="202420" level="5">
+    <if_sid>65020</if_sid>
+    <description>Google Cloud DNS: query failed (SERVFAIL)</description>
+    <options>no_full_log</options>
+    <group>gcp_dns,</group>
+  </rule>
+
+  <!-- Exposure: a BigQuery dataset opened to everyone (IAM binding or dataset access entry). -->
+  <rule id="202421" level="13">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)(SetIamPolicy|PatchDataset|UpdateDataset)$</field>
+    <field name="gcp.protoPayload.serviceName">^bigquery\.googleapis\.com$</field>
+    <match type="pcre2">\{(?=[^{}]*"action":\s*"ADD")(?=[^{}]*"(member|iamMember)":\s*"(allUsers|allAuthenticatedUsers)")[^{}]*\}</match>
+    <description>Google Cloud: BigQuery dataset made public by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_storage,</group>
+    <mitre>
+      <id>T1530</id>
+    </mitre>
+  </rule>
+
+  <!-- Exposure: a single Cloud Storage object opened to everyone (202403 covers whole buckets). -->
+  <rule id="202422" level="13">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^storage\.objects\.update$</field>
+    <field name="gcp.protoPayload.serviceData.policyDelta.bindingDeltas" type="pcre2">\{(?=[^{}]*"action":\s*"ADD")(?=[^{}]*"(member|iamMember)":\s*"(allUsers|allAuthenticatedUsers)")[^{}]*\}</field>
+    <description>Google Cloud: storage object made public by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_storage,</group>
+    <mitre>
+      <id>T1530</id>
+    </mitre>
+  </rule>
+
+  <!-- Defences: a Cloud Armor (WAF) policy, one of its rules, or a network edge security service
+       deleted. -->
+  <rule id="202423" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">compute\.(networkEdgeSecurityServices\.delete|securityPolicies\.(delete|removeRule))$</field>
+    <description>Google Cloud: Cloud Armor policy or rule deleted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_network,</group>
+    <mitre>
+      <id>T1562.007</id>
+    </mitre>
+  </rule>
+
+  <!-- Recovery: a Cloud SQL backup deleted. -->
+  <rule id="202424" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">cloudsql\.backupRuns\.delete$</field>
+    <description>Google Cloud: Cloud SQL backup deleted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_storage,</group>
+    <mitre>
+      <id>T1490</id>
+    </mitre>
+  </rule>
+
+  <!-- Exfiltration: a disk, image or snapshot shared with a user account (it can be copied out). -->
+  <rule id="202425" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">compute\.(disks|images|snapshots)\.setIamPolicy$</field>
+    <field name="gcp.protoPayload.request.policy.bindings" type="pcre2">"user:</field>
+    <description>Google Cloud: disk, image or snapshot shared with a person, by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_storage,</group>
+    <mitre>
+      <id>T1537</id>
+    </mitre>
+  </rule>
+
+  <!-- Privilege: who may manage a virtual machine changed. -->
+  <rule id="202426" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">compute\.instances\.setIamPolicy$</field>
+    <description>Google Cloud: access to a virtual machine changed by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- Privilege: a virtual machine given another service account (and its permissions). -->
+  <rule id="202427" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">compute\.instances\.setServiceAccount$</field>
+    <description>Google Cloud: service account of a virtual machine changed by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- Context only: resizing is routine (Terraform, autoscaling scripts); a sign of crypto-mining
+       when it goes with other alerts. -->
+  <rule id="202428" level="7">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">compute\.instances\.setMachineType$</field>
+    <description>Google Cloud: virtual machine resized by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_compute,</group>
+    <mitre>
+      <id>T1496</id>
+    </mitre>
+  </rule>
+
+  <!-- Visibility: the APIs that carry logs to Wazuh disabled. -->
+  <rule id="202429" level="13">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)\.ServiceUsage\.DisableService$</field>
+    <field name="gcp.protoPayload.resourceName" type="pcre2">/services/(logging|pubsub)\.googleapis\.com$</field>
+    <description>Google Cloud: Cloud Logging or Pub/Sub turned off for a project by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_logging,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <!-- Impact: Secret Manager or Cloud Composer disabled (breaks the workloads that use them). -->
+  <rule id="202430" level="12">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)\.ServiceUsage\.DisableService$</field>
+    <field name="gcp.protoPayload.resourceName" type="pcre2">/services/(secretmanager|composer)\.googleapis\.com$</field>
+    <description>Google Cloud: Secret Manager or Cloud Composer turned off for a project by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_compute,</group>
+    <mitre>
+      <id>T1489</id>
+    </mitre>
+  </rule>
+
+  <!-- Privilege: a consumer Google account invited as project owner. -->
+  <rule id="202431" level="13">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">InsertProjectOwnershipInvite$</field>
+    <field name="gcp.protoPayload.request.member" type="pcre2">(?i)@(gmail|googlemail)\.com$</field>
+    <description>Google Cloud: personal Google account $(gcp.protoPayload.request.member) invited to own a project</description>
+    <options>no_full_log</options>
+    <group>gcp_iam,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- Infrastructure: a VPC network deleted (stock 65067). -->
+  <rule id="202432" level="12">
+    <if_sid>65067</if_sid>
+    <description>Google Cloud: VPC network deleted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_network,</group>
+    <mitre>
+      <id>T1578</id>
+    </mitre>
+  </rule>
+
+  <!-- Context only: route deletions are routine in infrastructure-as-code changes (stock 65069). -->
+  <rule id="202433" level="7">
+    <if_sid>65069</if_sid>
+    <description>Google Cloud: VPC route deleted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>gcp_network,</group>
+    <mitre>
+      <id>T1578</id>
+    </mitre>
+  </rule>
+
+</group>

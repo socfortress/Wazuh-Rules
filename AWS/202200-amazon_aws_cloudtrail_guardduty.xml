@@ -1,0 +1,274 @@
+<!--
+  Amazon Web Services: CloudTrail, GuardDuty and Security Hub (202200-202299)
+
+  Wazuh's own AWS rules keep CloudTrail at level 3-5 and GuardDuty at 10 at most. Their CloudTrail
+  rules have no case for a trail being deleted or a detector being turned off, and GuardDuty's
+  level comes from searching the severity's digits ("7" also matches 1.7). These rules raise the
+  events that matter to level 12 and above.
+
+  Needs Wazuh's aws-s3 module (ossec.conf <wodle name="aws-s3">) reading the CloudTrail bucket
+  and, for the GuardDuty and Security Hub rules, those services. See README.md.
+
+  Every CloudTrail rule is a child of each stock CloudTrail rule an event can end on, so Wazuh's
+  own alerts below 12 are unchanged. Wazuh can't test that a field is absent, so the rules that
+  take an alert back below 12 (a refused call, AWS acting for the root account) are children of
+  the rules they lower.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="amazon,aws,">
+
+  <!-- CloudTrail: logging tampered with. -->
+  <rule id="202200" level="13">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^(StopLogging|DeleteTrail|UpdateTrail|PutEventSelectors)$</field>
+    <description>AWS: CloudTrail logging changed ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+  <!-- Detection or recording turned off: GuardDuty, VPC flow logs, Security Hub, Config. -->
+  <rule id="202201" level="13">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^(DeleteDetector|DisassociateFromAdministratorAccount|DisassociateFromMasterAccount|DeleteFlowLogs|DisableSecurityHub|StopConfigurationRecorder|DeleteConfigurationRecorder|DeleteDeliveryChannel)$</field>
+    <description>AWS: detection or recording turned off ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Root account used, not by an AWS service on its behalf (see 202217, 202218). -->
+  <rule id="202202" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.userIdentity.type">^Root$</field>
+    <description>AWS: root account used ($(aws.eventName)) in account $(aws.recipientAccountId)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <!-- Console sign-in without MFA (IAM users and root; SSO users sign in at their identity
+       provider). -->
+  <rule id="202203" level="12">
+    <if_sid>80253</if_sid>
+    <field name="aws.responseElements.ConsoleLogin">^Success$</field>
+    <field name="aws.additionalEventData.MFAUsed">^No$</field>
+    <field name="aws.userIdentity.type" type="pcre2">^(IAMUser|Root)$</field>
+    <description>AWS: console sign-in without MFA by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,authentication_success,</group>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <!-- Wazuh's "possible break-in attempt" (80255: 6 failed console sign-ins in 6 minutes),
+       raised. -->
+  <rule id="202204" level="12">
+    <if_sid>80255</if_sid>
+    <description>AWS: repeated console sign-in failures, possible break-in attempt</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,authentication_failures,</group>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <!-- Credentials: access keys, console passwords, MFA devices. -->
+  <rule id="202205" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^CreateAccessKey$</field>
+    <description>AWS: access key created by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1098.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="202206" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^(CreateLoginProfile|UpdateLoginProfile)$</field>
+    <description>AWS: console password set ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <rule id="202207" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^(DeactivateMFADevice|DeleteVirtualMFADevice)$</field>
+    <description>AWS: MFA device removed ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1556.006</id>
+    </mitre>
+  </rule>
+
+  <!-- Privilege: the AWS managed AdministratorAccess policy, and inline policies. -->
+  <rule id="202208" level="13">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^Attach(User|Group|Role)Policy$</field>
+    <field name="aws.requestParameters.policyArn" type="pcre2">:policy/AdministratorAccess$</field>
+    <description>AWS: AdministratorAccess attached ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="202209" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^Put(User|Group|Role)Policy$</field>
+    <description>AWS: inline policy written ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Exposure: security groups open to the internet, S3 public-access blocks, bucket access. -->
+  <rule id="202210" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^AuthorizeSecurityGroupIngress$</field>
+    <field name="aws.requestParameters.ipPermissions.items" type="pcre2">0\.0\.0\.0/0|::/0</field>
+    <description>AWS: security group opened to the internet by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1562.007</id>
+    </mitre>
+  </rule>
+
+  <rule id="202211" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^(DeletePublicAccessBlock|DeleteBucketPublicAccessBlock|DeleteAccountPublicAccessBlock)$</field>
+    <description>AWS: S3 public-access block removed by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1530</id>
+    </mitre>
+  </rule>
+
+  <rule id="202212" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^(PutBucketPolicy|PutBucketAcl)$</field>
+    <description>AWS: bucket access changed ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1530</id>
+    </mitre>
+  </rule>
+
+  <!-- Encryption keys disabled or scheduled for deletion. -->
+  <rule id="202213" level="12">
+    <if_sid>80200, 80202, 80203, 80250, 80251, 80253, 80254</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName" type="pcre2">^(DisableKey|ScheduleKeyDeletion)$</field>
+    <description>AWS: KMS key $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+    <mitre>
+      <id>T1485</id>
+    </mitre>
+  </rule>
+
+  <!-- Below 12 again: what the rules above match but didn't happen, or isn't a person. -->
+  <rule id="202216" level="5">
+    <if_sid>202202, 202205, 202206, 202207, 202208, 202209, 202210, 202211, 202212, 202213</if_sid>
+    <field name="aws.errorCode" type="pcre2">.</field>
+    <description>AWS: $(aws.eventName) refused ($(aws.errorCode)) for $(aws.userIdentity.arn)</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+  </rule>
+
+  <rule id="202217" level="3">
+    <if_sid>202202</if_sid>
+    <field name="aws.userIdentity.invokedBy" type="pcre2">amazonaws\.com$</field>
+    <description>AWS: $(aws.userIdentity.invokedBy) acted for the root account ($(aws.eventName))</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+  </rule>
+
+  <rule id="202218" level="3">
+    <if_sid>202202</if_sid>
+    <field name="aws.eventType">^AwsServiceEvent$</field>
+    <description>AWS: service event in the root account ($(aws.eventName))</description>
+    <options>no_full_log</options>
+    <group>aws_cloudtrail,</group>
+  </rule>
+
+  <!-- GuardDuty, by the finding's own severity (0.1-10; 7 and above is high, 4-6.9 medium).
+       Medium reconnaissance findings and port probes stay at Wazuh's level. -->
+  <rule id="202220" level="13">
+    <if_sid>80300, 80301, 80302, 80303, 80305, 80306, 80307</if_sid>
+    <field name="aws.severity" type="pcre2">^([7-9](\.\d+)?|10(\.0+)?)$</field>
+    <description>AWS GuardDuty high severity: $(aws.title)</description>
+    <options>no_full_log</options>
+    <group>aws_guardduty,</group>
+  </rule>
+
+  <rule id="202221" level="12">
+    <if_sid>80300, 80301, 80302, 80303, 80305, 80306, 80307</if_sid>
+    <field name="aws.severity" type="pcre2">^[4-6](\.\d+)?$</field>
+    <field name="aws.type" negate="yes" type="pcre2">^Recon:</field>
+    <field name="aws.service.action.actionType" negate="yes">^PORT_PROBE$</field>
+    <description>AWS GuardDuty medium severity: $(aws.title)</description>
+    <options>no_full_log</options>
+    <group>aws_guardduty,</group>
+  </rule>
+
+  <!-- Security Hub: a failed, active control finding of high or critical severity. Wazuh has
+       level-12 rules with their own text for 25 controls; these catch every other control.
+       They hang under Wazuh's level-0 Security Hub group rules, where the stock level-12 rules
+       (loaded first) win a tie, so those keep their own text. Passed or archived findings stay
+       at Wazuh's level. -->
+  <rule id="202225" level="12">
+    <if_sid>99800, 99801, 99802, 99803, 99804, 99805, 99806, 99807, 99808, 99809, 99810, 99811, 99812, 99813, 99814, 99815, 99816, 99817, 99818, 99819, 99820, 99821, 99822, 99823, 99824, 99825, 99826, 99827, 99828, 99829, 99830, 99831, 99832, 99833, 99834, 99835</if_sid>
+    <field name="aws.finding.Compliance.SecurityControlId" type="pcre2">.</field>
+    <field name="aws.finding.Compliance.Status">^FAILED$</field>
+    <field name="aws.finding.RecordState">^ACTIVE$</field>
+    <field name="aws.finding.Severity.Label" type="pcre2">^(CRITICAL|HIGH)$</field>
+    <description>AWS Security Hub control $(aws.finding.Compliance.SecurityControlId) failed ($(aws.finding.Severity.Label)): $(aws.finding.Title)</description>
+    <options>no_full_log</options>
+    <group>aws_security_hub,</group>
+  </rule>
+
+  <!-- The same, medium or low severity: recorded as a lower alert. -->
+  <rule id="202226" level="7">
+    <if_sid>99800, 99801, 99802, 99803, 99804, 99805, 99806, 99807, 99808, 99809, 99810, 99811, 99812, 99813, 99814, 99815, 99816, 99817, 99818, 99819, 99820, 99821, 99822, 99823, 99824, 99825, 99826, 99827, 99828, 99829, 99830, 99831, 99832, 99833, 99834, 99835</if_sid>
+    <field name="aws.finding.Compliance.SecurityControlId" type="pcre2">.</field>
+    <field name="aws.finding.Compliance.Status">^FAILED$</field>
+    <field name="aws.finding.RecordState">^ACTIVE$</field>
+    <field name="aws.finding.Severity.Label" type="pcre2">^(MEDIUM|LOW)$</field>
+    <description>AWS Security Hub control $(aws.finding.Compliance.SecurityControlId) failed ($(aws.finding.Severity.Label)): $(aws.finding.Title)</description>
+    <options>no_full_log</options>
+    <group>aws_security_hub,</group>
+  </rule>
+
+</group>
