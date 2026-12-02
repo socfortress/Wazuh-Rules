@@ -30,9 +30,9 @@ Every rule above level 0 has at least one case that must end on it, at its level
 run otherwise). Level-0 rules leave nothing in `archives.json` to check, so their cases expect no alert.
 Near misses must not end on the rule. Controls must stay on the rule they ended on before: stock rules
 (80253, 91311, 91700, 92400, 99836), SOCFortress rules (109210) and the Agentic AI Attacks AWS rule 210100.
-The `aws_denied_sweep` phase checks that the Agentic AI denied-sweep rule 210111 still counts denied calls to
-the APIs the AWS rules watch.
-Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 210111) count only
+The `aws_denied_sweep` and `aws_dryrun_burst` phases check that the Agentic AI burst rules 210111 and 210110 still
+count refused calls to the APIs the AWS rules watch.
+Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 210110, 210111) count only
 that phase's events.
 
 Requires Docker with a few GB free, `python3` and `openssl`. The image downloads its vulnerability feed

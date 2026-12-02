@@ -342,6 +342,10 @@ def active_directory():
     return cases
 
 
+SG_OPEN = {"groupId": "sg-1", "ipPermissions": {"items": [{"ipProtocol": "tcp", "fromPort": 22, "toPort": 22,
+                                                           "ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]}}]}}
+
+
 def aws():
     a = [
         ("StopLogging", ct("StopLogging", "cloudtrail.amazonaws.com"), "202200", 13),
@@ -362,7 +366,7 @@ def aws():
         ("AttachUserPolicy AdministratorAccess", ct("AttachUserPolicy", request={"userName": "bob", "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"}), "202208", 13),
         ("near miss: AttachUserPolicy ReadOnlyAccess", ct("AttachUserPolicy", request={"userName": "bob", "policyArn": "arn:aws:iam::aws:policy/ReadOnlyAccess"}), "not 2022", None),
         ("PutRolePolicy", ct("PutRolePolicy", request={"roleName": "ci", "policyName": "inline"}), "202209", 12),
-        ("security group opened to 0.0.0.0/0", ct("AuthorizeSecurityGroupIngress", "ec2.amazonaws.com", request={"groupId": "sg-1", "ipPermissions": {"items": [{"ipProtocol": "tcp", "fromPort": 22, "toPort": 22, "ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]}}]}}), "202210", 12),
+        ("security group opened to 0.0.0.0/0", ct("AuthorizeSecurityGroupIngress", "ec2.amazonaws.com", request=SG_OPEN), "202210", 12),
         ("near miss: security group opened to 10.0.0.0/8", ct("AuthorizeSecurityGroupIngress", "ec2.amazonaws.com", request={"groupId": "sg-1", "ipPermissions": {"items": [{"ipProtocol": "tcp", "fromPort": 22, "toPort": 22, "ipRanges": {"items": [{"cidrIp": "10.0.0.0/8"}]}}]}}), "not 2022", None),
         ("DeleteBucketPublicAccessBlock", ct("DeleteBucketPublicAccessBlock", "s3.amazonaws.com"), "202211", 12),
         ("PutBucketPolicy", ct("PutBucketPolicy", "s3.amazonaws.com"), "202212", 12),
@@ -377,12 +381,30 @@ def aws():
         ("near miss: Security Hub control failed, archived", securityhub("Lambda.1", "FAILED", "HIGH", state="ARCHIVED"), "not 2022", None),
         ("control: stock CloudTrail.6 rule keeps its text", securityhub("CloudTrail.6", "FAILED", "CRITICAL"), "99836", 12),
         ("control: agentic DryRun rule still fires", ct("RunInstances", "ec2.amazonaws.com", code="Client.DryRunOperation"), "210100", 4),
+        ("DryRun opening a security group goes on to agentic 210100", ct("AuthorizeSecurityGroupIngress", "ec2.amazonaws.com", code="Client.DryRunOperation", request=SG_OPEN), "210100", 4),
+        ("ARTEX user agent, CreateAccessKey denied, goes on to agentic 210102", ct("CreateAccessKey", code="AccessDenied", extra={"userAgent": "artex-pentest/1.4"}), "210102", 12),
+        ("root searching logs for secrets, denied, goes on to agentic 210105", ct("FilterLogEvents", "logs.amazonaws.com", arn="arn:aws:iam::111122223333:root", utype="Root", code="AccessDenied", request={"logGroupName": "app", "filterPattern": "password"}), "210105", 10),
     ]
     burst = []
     for i in range(6):
         burst.append(("console sign-in failure %d/6" % (i + 1), console("Failure", arn="arn:aws:iam::111122223333:user/bruteforced"),
                       "202204" if i == 5 else "80254", 12 if i == 5 else 5))
-    return a, burst, aws_denied_sweep()
+    return a, burst, aws_denied_sweep(), aws_dryrun_burst()
+
+
+def aws_dryrun_burst():
+    """10 EC2 DryRun tests from one identity in 5 minutes fire Agentic AI rule 210110, including the ones 202210 takes
+    first (a security group opened to the internet) and passes on through 202216."""
+    cases = []
+    arn = "arn:aws:iam::111122223333:user/dryrun"
+    others = ["RunInstances", "CreateKeyPair", "DescribeInstances", "CreateVolume"]
+    for i in range(10):
+        name = "AuthorizeSecurityGroupIngress" if i % 2 == 0 or i >= 8 else others[i // 2]
+        req = SG_OPEN if name == "AuthorizeSecurityGroupIngress" else None
+        cases.append(("DryRun burst %2d/10: %s" % (i + 1, name),
+                      ct(name, "ec2.amazonaws.com", arn=arn, code="Client.DryRunOperation", request=req),
+                      "210110" if i == 9 else "210100", 12 if i == 9 else 4))
+    return cases
 
 
 # The AWS rules claim CloudTrail events before Agentic AI rule 210101 (AWS API call denied) can; 210101 also hangs under
@@ -594,7 +616,7 @@ def claude():
 
 
 def phases():
-    aws_main, aws_burst, aws_sweep = aws()
+    aws_main, aws_burst, aws_sweep, aws_dryrun = aws()
     gh_main, gh_clones = github()
     return [
         ("windows", windows()),
@@ -602,6 +624,7 @@ def phases():
         ("aws", aws_main),
         ("aws_console_failures", aws_burst),
         ("aws_denied_sweep", aws_sweep),
+        ("aws_dryrun_burst", aws_dryrun),
         ("github", gh_main),
         ("github_bulk_clone", gh_clones),
         ("gcp", gcp_cases()),

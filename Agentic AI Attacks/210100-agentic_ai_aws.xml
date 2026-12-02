@@ -8,12 +8,18 @@
   list) -> 80203 (L4, any errorCode) -> 80250 (L5, AccessDenied). Whichever claims the event, these rules are tried
   as its children, so they are final and the burst rules below can count them (if_matched_sid only counts events
   whose final rule is the counted one). The base rules are level 4 and 5 so they never lower a stock level.
+
+  Also 202216 (AWS/202200-amazon_aws_cloudtrail_guardduty.xml). The AWS rules there claim CloudTrail events before
+  these rules can, and 202216 takes the calls to their APIs that were refused. 210100, 210101, 210102 and 210105 hang
+  under it too, so a refused call still ends on them: DryRun tests still count toward 210110, denied calls toward
+  210111, and an ARTEX user agent still alerts at 12. Refused attempts to turn off logging or detection stay on
+  202200 or 202201 at 13.
 -->
 <group name="amazon,aws,aws_cloudtrail,agentic_ai,">
 
   <!-- behaviors/sigma/cloud/aws/aws_cloudtrail_dryrun_events.yml | Sigma 7411689a-c171-519a-a539-429dbb24c823 -->
   <rule id="210100" level="4">
-    <if_sid>80200, 80202, 80203</if_sid>
+    <if_sid>80200, 80202, 80203, 202216</if_sid>
     <field name="aws.eventSource" type="pcre2">^ec2\.amazonaws\.com$</field>
     <field name="aws.errorCode" type="pcre2">^Client\.DryRunOperation$</field>
     <description>Agentic AI behavior: EC2 DryRun permission test ($(aws.eventName)) by $(aws.userIdentity.arn)</description>
@@ -24,10 +30,7 @@
     <group>agentic_ai_behavior,</group>
   </rule>
 
-  <!-- behaviors/sigma/cloud/aws/aws_cloudtrail_access_denied.yml | Sigma b0405c56-6546-5465-8f63-bda6bf3ece54
-       Also under 202216 (AWS/202200-amazon_aws_cloudtrail_guardduty.xml: a call to an API those rules watch, refused).
-       Those rules claim CloudTrail events before this one can, so without it denied calls to their APIs end on
-       202216 and the denied-sweep rule 210111 never counts them. -->
+  <!-- behaviors/sigma/cloud/aws/aws_cloudtrail_access_denied.yml | Sigma b0405c56-6546-5465-8f63-bda6bf3ece54 -->
   <rule id="210101" level="5">
     <if_sid>80200, 80202, 80203, 80250, 202216</if_sid>
     <field name="aws.errorCode" type="pcre2">^(?:AccessDenied|AccessDeniedException|UnauthorizedOperation|Client\.UnauthorizedOperation)$</field>
@@ -41,7 +44,7 @@
 
   <!-- frameworks/artex/sigma/cloud/aws/aws_cloudtrail_artex_user_agent.yml | Sigma ea96b8da-687c-502e-b65b-938836e55638 -->
   <rule id="210102" level="12">
-    <if_sid>80200, 80202, 80203, 80250</if_sid>
+    <if_sid>80200, 80202, 80203, 80250, 202216</if_sid>
     <field name="aws.userAgent" type="pcre2">(?i)(?:artex-readonly/|artex-pentest/|artex-audit/|artex-verify/|artex-spawn/|ARTEX-worker/|artex-enrich/|artex-i21861-canary|artex-agent|artex-judge-|ARTeX-authorized-pentest|Mozilla/5\.0 ARTeX|Mozilla/5\.0 \(ARTEX\)|ArtExVerify/|ArtEx/1\.0|scopeweaver|spa-api-recon)</field>
     <description>Agentic AI framework ARTEX: ARTEX user agent in AWS CloudTrail ($(aws.eventName)) for $(aws.userIdentity.arn)</description>
     <mitre>
@@ -84,7 +87,7 @@
 
   <!-- general/sigma/cloud/aws/aws_cloudtrail_filterlogevents_secret_search.yml | Sigma 510a5a9c-a361-513d-b3f4-52af66cdf912 -->
   <rule id="210105" level="10">
-    <if_sid>80200, 80202, 80203, 80250</if_sid>
+    <if_sid>80200, 80202, 80203, 80250, 202216</if_sid>
     <field name="aws.eventSource" type="pcre2">^logs\.amazonaws\.com$</field>
     <field name="aws.eventName" type="pcre2">^FilterLogEvents$</field>
     <field name="aws.requestParameters.filterPattern" type="pcre2">(?i)(?:password|AKIA|secret|token)</field>
