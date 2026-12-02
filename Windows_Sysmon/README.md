@@ -13,6 +13,22 @@ _We highly recommend Sysmon for your Wazuh deployment as it provides robust amou
 ## [Sysmon Install Script](https://github.com/socfortress/Wazuh-Rules/blob/main/Windows_Sysmon/sysmon_install.ps1)
 ## [Sysmon Config Used](https://github.com/SwiftOnSecurity/sysmon-config)
 
+## LSASS access, memory dumps and code injection (202000-202099)
+
+`202000-sysmon_lsass_dump_injection.xml` fills gaps in the stock ruleset found by replaying public
+attack recordings (stock rule 92900 only knows the LSASS access masks 0x1010 and 0x40). These rules
+read the event itself, not the Sysmon configuration's RuleName, so they work with any configuration
+that logs Events 1, 8, 10 and 11.
+
+| Rule | Level | What it detects |
+|---|---|---|
+| 202000 | 14 | LSASS opened with full access (0x1fxxxx), except by security products in Program Files, Sysmon, wininit and csrss |
+| 202001 | 14 | LSASS opened by rundll32, regsvr32, mshta, wscript, cscript or cmd |
+| 202002 | 14 | Memory dump through comsvcs.dll MiniDump |
+| 202003 | 12 | A `.dmp` file written by anything but Windows Error Reporting |
+| 202004 | 12 | DLL injection through `mavinject.exe /INJECTRUNNING` |
+| 202005 | 12 | A remote thread created by anything but dwm, csrss, wininit, services or smss |
+
 ## Sysmon sensor health rules (200600-200699)
 
 `sysmon_sensor_health_rules.xml` alerts when the Sysmon sensor itself stops working. Before these rules,

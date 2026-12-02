@@ -1,0 +1,92 @@
+<!--
+  Sysmon: LSASS access, memory dumps and code injection (202000-202099)
+
+  Gaps in the stock ruleset found by replaying public attack recordings: stock rule 92900 only
+  knows the LSASS access masks 0x1010 and 0x40, and the stock remote-thread rules cover four
+  target processes. These rules key on what the event shows, not on the Sysmon configuration's
+  RuleName, so they work with any Sysmon configuration that logs Events 1, 8, 10 and 11.
+
+  Precedence. Among the children of a rule, analysisd tries level-0 children first, then the
+  others from the highest level down. The Event 1 rules hang under 61603 and under the stock
+  level-0 rules that claim some process starts first (92025 reg.exe, 92028 PowerShell running a
+  script, 92042 netsh, 92069 anything WMI starts); otherwise those starts would end at level 0.
+  100100, the SOCFortress Event 1 catch-all, is a parent too. The other rules use if_group.
+
+  Event data paths arrive with doubled backslashes, hence \\\\ for one.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="windows,sysmon,credential_access,">
+
+  <!-- Full or injection-level access to LSASS. Excluded, by exact path: security products in
+       Program Files (as stock rule 92900 does), Sysmon itself (C:\Windows\Sysmon64.exe, which
+       opens LSASS to log it) and the Windows processes that start and serve LSASS (wininit.exe,
+       csrss.exe in System32). -->
+  <rule id="202000" level="14">
+    <if_group>sysmon_event_10</if_group>
+    <field name="win.eventdata.targetImage" type="pcre2">(?i)\\lsass\.exe$</field>
+    <field name="win.eventdata.grantedAccess" type="pcre2">(?i)^0x1f[0-9a-f]{4}$</field>
+    <field name="win.eventdata.sourceImage" type="pcre2" negate="yes">(?i)^C:\\\\(Program Files|Windows\\\\Sysmon(64)?\.exe$|Windows\\\\System32\\\\(wininit|csrss)\.exe$)</field>
+    <description>LSASS opened with full access by $(win.eventdata.sourceImage), possible credential dump</description>
+    <mitre>
+      <id>T1003.001</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Script hosts and rundll32 have no reason to touch LSASS, whatever the mask. -->
+  <rule id="202001" level="14">
+    <if_group>sysmon_event_10</if_group>
+    <field name="win.eventdata.targetImage" type="pcre2">(?i)\\lsass\.exe$</field>
+    <field name="win.eventdata.sourceImage" type="pcre2">(?i)\\(rundll32|regsvr32|mshta|wscript|cscript|cmd)\.exe$</field>
+    <description>LSASS accessed by $(win.eventdata.sourceImage), possible credential dump</description>
+    <mitre>
+      <id>T1003.001</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <rule id="202002" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069, 100100</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)comsvcs(\.dll)?.*minidump</field>
+    <description>Memory dump through comsvcs.dll, possible credential dump: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1003.001</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- A memory dump written by anything but Windows Error Reporting. -->
+  <rule id="202003" level="12">
+    <if_group>sysmon_event_11</if_group>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\.dmp$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\(werfault|wermgr)\.exe$</field>
+    <description>Memory dump file $(win.eventdata.targetFilename) written by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1003.001</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <rule id="202004" level="12">
+    <if_sid>61603, 92025, 92028, 92042, 92069, 100100</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)mavinject(\.exe)?.*/injectrunning</field>
+    <description>DLL injection through mavinject.exe: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1218.013</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Remote threads, beyond the four targets the stock rules cover. -->
+  <rule id="202005" level="12">
+    <if_group>sysmon_event8</if_group>
+    <field name="win.eventdata.sourceImage" type="pcre2" negate="yes">(?i)\\(dwm|csrss|wininit|services|smss)\.exe$</field>
+    <description>Remote thread created by $(win.eventdata.sourceImage) in $(win.eventdata.targetImage), possible code injection</description>
+    <mitre>
+      <id>T1055</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+</group>

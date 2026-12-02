@@ -1,0 +1,126 @@
+<!--
+  GitHub organisation audit log (202300-202399)
+
+  Wazuh's own github rules keep most audit events at level 3-9, including a repository made
+  public, an organisation owner granted and branch protection removed. These raise them to 12+.
+
+  Needs Wazuh's github module (ossec.conf <github>) reading the organisation's audit log. See
+  README.md. Each rule is a child of the stock rule an event ends on, so Wazuh's own alerts for
+  everything else are unchanged.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="github,git,">
+
+  <!-- Code exposed: a private or internal repository made public. -->
+  <rule id="202300" level="13">
+    <if_sid>91311</if_sid>
+    <field name="github.visibility">^public$</field>
+    <description>GitHub: repository $(github.repo) made public by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_repo,</group>
+    <mitre>
+      <id>T1567</id>
+    </mitre>
+  </rule>
+
+  <!-- Privilege: organisation owner, repository admin. -->
+  <rule id="202301" level="13">
+    <if_sid>91190, 91232</if_sid>
+    <field name="github.permission">^admin$</field>
+    <description>GitHub: organisation owner granted ($(github.action)) by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_org,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <rule id="202302" level="12">
+    <if_sid>91313</if_sid>
+    <field name="github.permission">^admin$</field>
+    <description>GitHub: admin on repository $(github.repo) granted by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_repo,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- Repositories deleted or moved out of the organisation. -->
+  <rule id="202303" level="12">
+    <if_sid>91320</if_sid>
+    <description>GitHub: repository $(github.repo) deleted by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_repo,</group>
+    <mitre>
+      <id>T1485</id>
+    </mitre>
+  </rule>
+
+  <rule id="202304" level="12">
+    <if_sid>91336</if_sid>
+    <description>GitHub: repository $(github.repo) transferred by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_repo,</group>
+    <mitre>
+      <id>T1537</id>
+    </mitre>
+  </rule>
+
+  <!-- Protections weakened: branch protection removed or bypassed, secret scanning off. -->
+  <rule id="202305" level="12">
+    <if_sid>91277, 91287</if_sid>
+    <description>GitHub: branch protection $(github.action) on $(github.repo) by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_protected_branch,</group>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="202306" level="12">
+    <if_sid>91359, 91370, 91373</if_sid>
+    <description>GitHub: secret scanning turned off ($(github.action)) by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_repo,</group>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Third-party access: webhooks and GitHub Apps. -->
+  <rule id="202307" level="12">
+    <if_sid>91162</if_sid>
+    <description>GitHub: webhook created by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_repo,</group>
+    <mitre>
+      <id>T1567</id>
+    </mitre>
+  </rule>
+
+  <rule id="202308" level="12">
+    <if_sid>91167</if_sid>
+    <description>GitHub: app installed ($(github.action)) by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_org,</group>
+    <mitre>
+      <id>T1199</id>
+    </mitre>
+  </rule>
+
+  <!-- Bulk cloning by one actor: 50 clones in 10 minutes. Needs the audit log's Git events,
+       which only GitHub Enterprise Cloud has. -->
+  <rule id="202309" level="12" frequency="50" timeframe="600">
+    <if_matched_sid>91158</if_matched_sid>
+    <same_field>github.actor</same_field>
+    <description>GitHub: many repositories cloned by $(github.actor)</description>
+    <options>no_full_log</options>
+    <group>git_repo,</group>
+    <mitre>
+      <id>T1213.003</id>
+    </mitre>
+  </rule>
+
+</group>

@@ -1,0 +1,77 @@
+<!--
+  Microsoft Entra ID Protection risk detections (202600-202699)
+
+  Wazuh's ms-graph module reads them from Microsoft Graph (resource identityProtection,
+  relationships riskDetections and servicePrincipalRiskDetections); its own rules keep every one
+  at level 3 (99657, 99658). These raise medium (12) and high (13) detections, a confirmed
+  compromise (14), and a few detection types at 12 whatever Microsoft's level. Low and hidden
+  levels, and detections already dismissed, remediated or confirmed safe, stay at 3.
+
+  Needs the ms-graph module with those relationships; its app registration needs the Graph
+  application permission IdentityRiskEvent.Read.All (admin consent), and full detail needs
+  Entra ID P2. See README.md.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="entra_id,entra_risk,">
+
+  <!-- Microsoft or an administrator says the account is compromised. -->
+  <rule id="202600" level="14">
+    <if_sid>99657, 99658</if_sid>
+    <field name="ms-graph.riskState" type="pcre2">(?i)^confirmedCompromised$</field>
+    <description>Entra ID: account confirmed compromised ($(ms-graph.riskEventType))</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <rule id="202601" level="14">
+    <if_sid>99657, 99658</if_sid>
+    <field name="ms-graph.riskEventType" type="pcre2">(?i)^adminConfirmedUserCompromised$</field>
+    <description>Entra ID: an administrator confirmed the account compromised</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <!-- High risk, still open. -->
+  <rule id="202602" level="13">
+    <if_sid>99657, 99658</if_sid>
+    <field name="ms-graph.riskLevel" type="pcre2">(?i)^high$</field>
+    <field name="ms-graph.riskState" type="pcre2" negate="yes">(?i)^(dismissed|remediated|confirmedSafe)$</field>
+    <description>Entra ID: high-risk detection ($(ms-graph.riskEventType))</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <!-- These matter whatever Microsoft's level: stolen passwords, forged or replayed tokens,
+       and attempts on the primary refresh token. -->
+  <rule id="202603" level="12">
+    <if_sid>99657, 99658</if_sid>
+    <field name="ms-graph.riskEventType" type="pcre2">(?i)^(leakedCredentials|tokenIssuerAnomaly|attemptedPrtAccess|anomalousToken)$</field>
+    <field name="ms-graph.riskState" type="pcre2" negate="yes">(?i)^(dismissed|remediated|confirmedSafe)$</field>
+    <description>Entra ID: $(ms-graph.riskEventType) detected ($(ms-graph.riskLevel) risk)</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1528</id>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <!-- Medium risk, still open. -->
+  <rule id="202604" level="12">
+    <if_sid>99657, 99658</if_sid>
+    <field name="ms-graph.riskLevel" type="pcre2">(?i)^medium$</field>
+    <field name="ms-graph.riskState" type="pcre2" negate="yes">(?i)^(dismissed|remediated|confirmedSafe)$</field>
+    <description>Entra ID: medium-risk detection ($(ms-graph.riskEventType))</description>
+    <options>no_full_log</options>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+</group>

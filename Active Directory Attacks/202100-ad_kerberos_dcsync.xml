@@ -1,0 +1,100 @@
+<!--
+  Active Directory attacks from the domain controllers' Security log (202100-202199):
+  Kerberoasting, AS-REP roasting and DCSync.
+
+  Needs, on every domain controller: "Audit Kerberos Service Ticket Operations" and "Audit
+  Kerberos Authentication Service" (Success), "Audit Directory Service Access" (Success), and an
+  audit (SACL) entry on the domain root for the replication rights. See README.md.
+
+  Storage: stock rule 60106 stores every successful service ticket (4769) as a level-3
+  "Windows Logon Success" alert, thousands a day on a busy domain controller. Stock 92651
+  (level 0) already takes the ones from an IPv4 address; 202100 takes the rest (IPv6, loopback)
+  to level 0, so only the suspicious ones below are stored. 4768 and 4662 are level 0 in the
+  stock ruleset already; only the matches below are stored.
+
+  Precedence. Among the children of a rule, analysisd tries level-0 children first, and ties go
+  to the rule loaded first. Stock 92651 ("Successful Remote Logon", level 0, a child of 60106)
+  therefore claims every 4769 that carries an IPv4 address before 202100 can, so 202101 hangs
+  under both. It is not a level-0 child of 92651 itself, so stock 99920 (logon from a known
+  malicious IP, level 14) still wins for those.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="windows,authentication_success,active_directory,">
+
+  <!-- Every successful service ticket not already taken by stock 92651: not stored unless a rule
+       below matches. -->
+  <rule id="202100" level="0">
+    <if_sid>60106</if_sid>
+    <field name="win.system.eventID">^4769$</field>
+    <description>Kerberos service ticket issued</description>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- RC4 for a user's service account: what Kerberoasting asks for, because RC4 tickets crack
+       fastest. Computer accounts (ending in $) and krbtgt are left out. -->
+  <rule id="202101" level="10">
+    <if_sid>202100, 92651</if_sid>
+    <field name="win.system.eventID">^4769$</field>
+    <field name="win.eventdata.ticketEncryptionType" type="pcre2">^0x(17|18)$</field>
+    <field name="win.eventdata.serviceName" type="pcre2" negate="yes">(?i)(\$$|^krbtgt$)</field>
+    <description>RC4 Kerberos service ticket for $(win.eventdata.serviceName), requested by $(win.eventdata.targetUserName): possible Kerberoasting</description>
+    <mitre>
+      <id>T1558.003</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Many in a short time from one address: someone harvesting tickets. -->
+  <rule id="202102" level="12" frequency="4" timeframe="120">
+    <if_matched_sid>202101</if_matched_sid>
+    <same_field>win.eventdata.ipAddress</same_field>
+    <description>Many RC4 Kerberos service tickets from $(win.eventdata.ipAddress): Kerberoasting</description>
+    <mitre>
+      <id>T1558.003</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- A TGT issued without pre-authentication: only possible for an account with it turned off,
+       and what AS-REP roasting asks for. -->
+  <rule id="202103" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4768$</field>
+    <field name="win.eventdata.preAuthType">^0$</field>
+    <description>Kerberos ticket for $(win.eventdata.targetUserName) issued without pre-authentication: possible AS-REP roasting</description>
+    <mitre>
+      <id>T1558.004</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Directory replication (DS-Replication-Get-Changes, -Get-Changes-All, -Get-Changes-In-
+       Filtered-Set) requested by an account that isn't a computer: domain controllers replicate
+       as their computer accounts (ending in $). -->
+  <rule id="202104" level="14">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4662$</field>
+    <field name="win.eventdata.properties" type="pcre2">(?i)1131f6ad-9c07-11d1-f79f-00c04fc2dcd2|1131f6aa-9c07-11d1-f79f-00c04fc2dcd2|89e95b76-444d-4c62-991a-0facbeda640c</field>
+    <field name="win.eventdata.subjectUserName" type="pcre2" negate="yes">\$$</field>
+    <description>Directory replication requested by $(win.eventdata.subjectUserName): possible DCSync</description>
+    <mitre>
+      <id>T1003.006</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Microsoft Entra Connect (Azure AD Connect) replicates password hashes on a schedule with its
+       MSOL_<id> account; that is expected. Kept at level 3, so it is stored and searchable: an
+       attacker who steals that account's password can DCSync with it. -->
+  <rule id="202105" level="3">
+    <if_sid>202104</if_sid>
+    <field name="win.eventdata.subjectUserName" type="pcre2">(?i)^MSOL_[0-9a-f]+$</field>
+    <description>Directory replication by the Entra Connect sync account $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1003.006</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+</group>

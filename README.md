@@ -81,6 +81,11 @@ Below are the current rules and integrations currently contained within this rep
 * [Sysmon for Windows](https://github.com/socfortress/Wazuh-Rules/tree/main/Windows_Sysmon)
 * [Sysmon for Linux](https://github.com/socfortress/Wazuh-Rules/tree/main/Sysmon%20Linux)
 * [Office365](https://github.com/socfortress/Wazuh-Rules/tree/main/Office%20365)
+* [Microsoft Entra ID](https://github.com/socfortress/Wazuh-Rules/tree/main/Microsoft%20Entra%20ID) (Identity Protection risk detections)
+* [Active Directory Attacks](https://github.com/socfortress/Wazuh-Rules/tree/main/Active%20Directory%20Attacks) (Kerberoasting, AS-REP roasting, DCSync)
+* [AWS](https://github.com/socfortress/Wazuh-Rules/tree/main/AWS) (CloudTrail, GuardDuty, Security Hub)
+* [Google Cloud](https://github.com/socfortress/Wazuh-Rules/tree/main/GCP) (Cloud Audit Logs, Security Command Center)
+* [GitHub](https://github.com/socfortress/Wazuh-Rules/tree/main/GitHub) (organisation audit log)
 * [Microsoft Defender](https://github.com/socfortress/Wazuh-Rules/tree/main/Office%20Defender)
 * [Sophos](https://github.com/socfortress/Wazuh-Rules/tree/main/Sophos)
 * [MISP](https://github.com/socfortress/Wazuh-Rules/tree/main/MISP)
@@ -99,6 +104,7 @@ Below are the current rules and integrations currently contained within this rep
 * [Crowdstrike](https://github.com/socfortress/Wazuh-Rules/tree/main/Crowdstrike)
 * [Alienvault](https://github.com/socfortress/Wazuh-Rules/tree/main/Domain%20Stats)
 * [Agentic AI Attacks](https://github.com/socfortress/Wazuh-Rules/tree/main/Agentic%20AI%20Attacks) (AI agent attack frameworks, from [ThreatDefence agentic-attack-detections](https://github.com/ThreatDefence/agentic-attack-detections))
+* [Claude Desktop](https://github.com/socfortress/Wazuh-Rules/tree/main/Claude%20Desktop) (AI agent on Windows endpoints)
 * Tessian - WIP
 
 ### Roadmap

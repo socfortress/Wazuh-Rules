@@ -1,0 +1,206 @@
+<!--
+  Claude Desktop: an AI agent on Windows endpoints (202700-202799). Needs Sysmon.
+
+  What these watch: the app being installed (shadow AI), its MCP configuration being changed by
+  something else, and the agent or its MCP servers doing things an assistant should not: shells,
+  discovery and credential commands, dropping programs, persistence, LSASS. The noise rules keep
+  the app's own routine file writes and MCP server starts below alert level.
+
+  Checked with live tests on a Windows 11 host running Claude Desktop 6.28899.6.0 (Microsoft
+  Store package). The app installs the service "Claude" (cowork-svc.exe, LocalSystem, automatic
+  start), adds two outbound firewall rules, and writes about 35 settings files in 3 minutes under
+  AppData\Local\Claude-Data (stock rule 92200, level 6, before 202700).
+
+  Precedence. Among the children of a rule, analysisd tries level-0 children first, then the
+  others from the highest level down. The process-start rules hang under 61603 and under the
+  stock level-0 rules that claim some starts first (92025 reg.exe, 92028 PowerShell running a
+  script, 92042 netsh, 92069 anything WMI starts), and the file rules under 61613 and 92216
+  (PowerShell writing a .tmp file); otherwise those events would end at level 0. 100100, the
+  SOCFortress Event 1 catch-all, is a parent too.
+
+  Event data paths arrive with doubled backslashes, hence \\\\ for one.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="windows,sysmon,claude_desktop,ai_agent,">
+
+  <!-- Noise: Claude Desktop (by its install path, not just its name) saving its own settings and
+       unpacking skills. Stock 92200
+       (level 6) fires on every .js/.ps1 it writes under its own data folder. -->
+  <rule id="202700" level="3">
+    <if_sid>92200</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(WindowsApps\\\\Claude_[^\\]+\\\\app|AnthropicClaude\\\\app-[^\\]+)\\\\claude\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\AppData\\\\(Local|Roaming)\\\\(Claude-Data|Claude|AnthropicClaude)\\</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop wrote its own settings or skill file</description>
+  </rule>
+
+  <!-- Use case 1, shadow AI: an AI agent with a LocalSystem service appeared on a computer.
+       Lower it to level 5 where Claude Desktop is allowed. -->
+  <rule id="202701" level="12">
+    <if_sid>61138</if_sid>
+    <field name="win.eventdata.imagePath" type="pcre2">(?i)\\WindowsApps\\\\Claude_[^\\]+\\\\app\\\\resources\\\\cowork-svc\.exe</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop installed: AI agent service $(win.eventdata.serviceName) running as $(win.eventdata.accountName)</description>
+  </rule>
+
+  <!-- Use case 2, masquerading: a service named like Claude Desktop's from anywhere else. -->
+  <rule id="202702" level="13">
+    <if_sid>61138</if_sid>
+    <field name="win.eventdata.serviceName" type="pcre2">(?i)^(Claude|CoworkVMService)$</field>
+    <field name="win.eventdata.imagePath" type="pcre2" negate="yes">(?i)\\WindowsApps\\\\Claude_[^\\]+\\\\app\\\\resources\\\\cowork-svc\.exe</field>
+    <options>no_full_log</options>
+    <description>Service $(win.eventdata.serviceName) installed from an unexpected path: $(win.eventdata.imagePath)</description>
+    <mitre><id>T1036.004</id></mitre>
+  </rule>
+
+  <!-- Use case 3, MCP configuration tampering: whoever edits claude_desktop_config.json
+       decides which programs the agent starts. Only Claude Desktop itself should write it.
+       Sysmon logs file creation, so an in-place edit that creates no file is not seen. -->
+  <rule id="202703" level="12">
+    <if_sid>61613, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\claude_desktop_config\.json(\.tmp)?$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\(WindowsApps\\\\Claude_[^\\]+\\\\app|AnthropicClaude\\\\app-[^\\]+)\\\\claude\.exe$</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop MCP configuration written by $(win.eventdata.image)</description>
+    <mitre><id>T1546</id></mitre>
+  </rule>
+
+  <!-- Use case 4, agent runs a shell or a living-off-the-land binary. Seen on a test host:
+       Claude Desktop's own agent runs every command on the host through
+       cmd /d /s /c "chcp 65001 & powershell ... Invoke-Expression $env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT",
+       and probes with cmd /q /d /c exit 0. Those two are recorded (202714, 202717), not alerted:
+       the command text is not in any command line, so what matters is what they start (202707). -->
+  <rule id="202704" level="12">
+    <if_sid>61603, 92025, 92028, 92042, 92069, 100100</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(claude|cowork-svc)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|certutil|bitsadmin|msiexec|wmic|bash|wsl|curl|schtasks|sc|reg)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop started $(win.eventdata.image): $(win.eventdata.commandLine)</description>
+    <mitre><id>T1059</id></mitre>
+  </rule>
+
+  <!-- ...except the usual way MCP servers start on Windows. Seen live: cmd.exe /d /s /c "C:\Program^ Files\nodejs\npx.cmd ^"-y^" ...". -->
+  <rule id="202705" level="5">
+    <if_sid>202704</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\cmd\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)cmd(\.exe)?\\?"?(\s+/[a-z])+\s+\\?"?[^"]*?\b(npx|uvx|uv|node|python3?|py|docker|bunx|deno)(\.cmd|\.exe)?\^?\\?"?\s</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop started an MCP server: $(win.eventdata.commandLine)</description>
+  </rule>
+
+  <!-- MCP servers started directly (inventory, below the alert threshold). -->
+  <rule id="202706" level="5">
+    <if_sid>61603, 92025, 92028, 92042, 92069, 100100</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(claude|cowork-svc)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(node|npx|uvx|uv|python[0-9.]*|py|docker|bun|deno)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop started an MCP server: $(win.eventdata.commandLine)</description>
+  </rule>
+
+  <!-- Use case 5, discovery and credential commands from the agent or one of its MCP
+       servers (the server's own command line names MCP or Claude). -->
+  <rule id="202707" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069, 100100</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(claude|cowork-svc|cmd|powershell|pwsh|node|python[0-9.]*|uv|uvx)\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)(\\claude\.exe|cowork-svc|CLAUDE_CODE_|__claudeCode|modelcontextprotocol|mcp[-_]?server|\bmcp\b)</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(\bwhoami\b|\bnltest\b|\bnet1?(\.exe)?\\?"?\s+(user|group|localgroup|accounts)\b|\bsysteminfo\b|\bquser\b|\bklist\b|\bdsquery\b|\badfind\b|\breg(\.exe)?\\?"?\s+(save|export)\s+hklm\\\\(sam|security|system)|\bvssadmin\b|\bntdsutil\b|\bprocdump|\bmimikatz|\bcmdkey\s+/list|\bvaultcmd\b|-urlcache)</field>
+    <options>no_full_log</options>
+    <description>Discovery or credential command from Claude Desktop or its MCP server: $(win.eventdata.commandLine)</description>
+    <mitre><id>T1087</id><id>T1003</id></mitre>
+  </rule>
+
+  <rule id="202714" level="5">
+    <if_sid>202704</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop agent ran a shell command (the command text is not logged)</description>
+  </rule>
+  <rule id="202717" level="3">
+    <if_sid>202704</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)cmd(\.exe)?\\?"?\s+/q\s+/d\s+/c\s+exit 0$</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop checked that a shell is available</description>
+  </rule>
+
+  <!-- Quotes in event data arrive escaped (\"), for example: "...\\net.exe\" user".
+       Discovery and credential commands also arrive through stock rules that take them first
+       (92031 net/net1, 92033 net from PowerShell, 92032 cmd); the Claude case is their child. -->
+  <rule id="202715" level="13">
+    <if_sid>92031, 92032, 92033, 92005, 92052</if_sid>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)(\\claude\.exe|cowork-svc|CLAUDE_CODE_|__claudeCode|modelcontextprotocol|mcp[-_]?server)</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(\bwhoami\b|\bnltest\b|\bnet1?(\.exe)?\\?"?\s+(user|group|localgroup|accounts)\b|\bsysteminfo\b|\bquser\b|\bklist\b|\bdsquery\b|\badfind\b|\breg(\.exe)?\\?"?\s+(save|export)\s+hklm\\\\(sam|security|system)|\bvssadmin\b|\bntdsutil\b|\bprocdump|\bmimikatz|\bcmdkey\s+/list|\bvaultcmd\b|-urlcache)</field>
+    <options>no_full_log</options>
+    <description>Discovery or credential command from Claude Desktop or its MCP server: $(win.eventdata.commandLine)</description>
+    <mitre><id>T1087</id><id>T1003</id></mitre>
+  </rule>
+
+  <!-- Noise: npx unpacking an MCP server's packages (296 stock 92200 alerts on first run). -->
+  <rule id="202716" level="3">
+    <if_sid>92200</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\node\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\npm-cache\\\\_npx\\\\</field>
+    <options>no_full_log</options>
+    <description>npx unpacked a package into its cache</description>
+  </rule>
+
+
+  <!-- Use case 6, the agent drops a program or script outside its own folders. Two rules:
+       stock 92200 takes script files first, so the script case is its child. -->
+  <rule id="202708" level="12">
+    <if_sid>61613, 92216</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(claude|cowork-svc)\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\.(exe|dll|scr|ps1|bat|cmd|vbs|js|hta|lnk|msi)$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2" negate="yes">(?i)\\(AppData\\\\(Local|Roaming)\\\\(Claude-Data|Claude|AnthropicClaude)|WindowsApps\\\\Claude_[^\\]+)\\</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop wrote $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1105</id></mitre>
+  </rule>
+  <rule id="202709" level="12">
+    <if_sid>92200</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(claude|cowork-svc)\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2" negate="yes">(?i)\\(AppData\\\\(Local|Roaming)\\\\(Claude-Data|Claude|AnthropicClaude)|WindowsApps\\\\Claude_[^\\]+)\\</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop wrote script $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1105</id></mitre>
+  </rule>
+
+  <!-- Use case 7, persistence set by the agent. Stock rules take these registry events first
+       (92300 Run keys at level 0, 92307 service keys at level 3, and SOCFortress 112155
+       service ImagePath/ServiceDll/Type/Start at level 10), so the Claude cases are their children; Winlogon and IFEO have no stock rule. Claude's own event-log source
+       (Services\EventLog\Application\CoworkVMService) is expected. -->
+  <rule id="202710" level="12">
+    <if_sid>92300</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(claude|cowork-svc)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop added a logon autostart: $(win.eventdata.targetObject) = $(win.eventdata.details)</description>
+    <mitre><id>T1547.001</id></mitre>
+  </rule>
+  <rule id="202712" level="12">
+    <if_sid>92307, 112155</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(claude|cowork-svc)\.exe$</field>
+    <field name="win.eventdata.targetObject" type="pcre2" negate="yes">(?i)\\CoworkVMService\\</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop created or changed service $(win.eventdata.targetObject): $(win.eventdata.details)</description>
+    <mitre><id>T1543.003</id></mitre>
+  </rule>
+  <rule id="202713" level="12">
+    <if_group>sysmon_event_13</if_group>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(claude|cowork-svc)\.exe$</field>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\(Winlogon|Image File Execution Options)\\</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop set $(win.eventdata.targetObject)</description>
+    <mitre><id>T1546.012</id><id>T1547.004</id></mitre>
+  </rule>
+
+  <!-- Use case 8, the agent opens LSASS. -->
+  <rule id="202711" level="14">
+    <if_group>sysmon_event_10</if_group>
+    <field name="win.eventdata.sourceImage" type="pcre2">(?i)\\(claude|cowork-svc)\.exe$</field>
+    <field name="win.eventdata.targetImage" type="pcre2">(?i)\\lsass\.exe$</field>
+    <options>no_full_log</options>
+    <description>Claude Desktop process $(win.eventdata.sourceImage) opened LSASS</description>
+    <mitre><id>T1003.001</id></mitre>
+  </rule>
+
+</group>
