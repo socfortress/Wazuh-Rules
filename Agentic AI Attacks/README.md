@@ -56,7 +56,7 @@ Add the ThreatDefence YARA rules ([`agentic-attack-detections-yara.zip`](https:/
 
 ### AWS CloudTrail
 
-Collect CloudTrail with the Wazuh AWS module. 210110 fires on 10 or more EC2 DryRun permission tests from one identity in 5 minutes. 210111 fires on a denied sweep across many APIs: 15 denied calls in 10 minutes from one identity, counting only calls to APIs other than the latest one. Infrastructure-as-code pipelines also test permissions, so baseline both before alerting.
+Collect CloudTrail with the Wazuh AWS module. 210110 fires on 10 or more EC2 DryRun permission tests from one identity in 5 minutes. 210111 fires on a denied sweep across many APIs: 15 denied calls in 10 minutes from one identity, counting only calls to APIs other than the latest one. 210101 also hangs under the AWS rule 202216, so denied calls to the APIs the `AWS/` rules watch count too; denied attempts to turn off logging or detection stay on 202200 or 202201 (level 13) and don't. Infrastructure-as-code pipelines also test permissions, so baseline both before alerting.
 
 ### Indicators
 

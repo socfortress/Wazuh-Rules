@@ -27,7 +27,7 @@ events that matter to 12 and above, and leave Wazuh's own alerts below 12 unchan
 | 202210 | 12 | Security group opened to 0.0.0.0/0 or ::/0 |
 | 202211, 202212 | 12 | S3 public-access block removed, bucket policy or ACL changed |
 | 202213 | 12 | KMS key disabled or scheduled for deletion |
-| 202216 | 5 | Any of the above refused (an `errorCode`) |
+| 202216 | 5 | 202202 or 202205-202213 refused (an `errorCode`). Denied calls (`AccessDenied`, `UnauthorizedOperation`) go on to Agentic AI rule 210101, so its denied-sweep rule 210111 counts them |
 | 202217, 202218 | 3 | AWS itself acting for the root account (`invokedBy` an AWS service, or a service event) |
 | 202220 | 13 | GuardDuty finding of severity 7 or more |
 | 202221 | 12 | GuardDuty finding of severity 4 to 6.9, except reconnaissance and port probes |

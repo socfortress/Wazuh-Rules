@@ -24,9 +24,12 @@
     <group>agentic_ai_behavior,</group>
   </rule>
 
-  <!-- behaviors/sigma/cloud/aws/aws_cloudtrail_access_denied.yml | Sigma b0405c56-6546-5465-8f63-bda6bf3ece54 -->
+  <!-- behaviors/sigma/cloud/aws/aws_cloudtrail_access_denied.yml | Sigma b0405c56-6546-5465-8f63-bda6bf3ece54
+       Also under 202216 (AWS/202200-amazon_aws_cloudtrail_guardduty.xml: a call to an API those rules watch, refused).
+       Those rules claim CloudTrail events before this one can, so without it denied calls to their APIs end on
+       202216 and the denied-sweep rule 210111 never counts them. -->
   <rule id="210101" level="5">
-    <if_sid>80200, 80202, 80203, 80250</if_sid>
+    <if_sid>80200, 80202, 80203, 80250, 202216</if_sid>
     <field name="aws.errorCode" type="pcre2">^(?:AccessDenied|AccessDeniedException|UnauthorizedOperation|Client\.UnauthorizedOperation)$</field>
     <description>Agentic AI behavior: AWS API call denied ($(aws.eventSource) $(aws.eventName)) for $(aws.userIdentity.arn)</description>
     <mitre>

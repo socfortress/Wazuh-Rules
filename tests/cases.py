@@ -354,7 +354,9 @@ def aws():
         ("console sign-in without MFA", console("Success", mfa="No"), "202203", 12),
         ("control: console sign-in with MFA stays 80253", console("Success", mfa="Yes"), "80253", 3),
         ("CreateAccessKey", ct("CreateAccessKey"), "202205", 12),
-        ("CreateAccessKey refused", ct("CreateAccessKey", code="AccessDenied"), "202216", 5),
+        ("CreateAccessKey refused", ct("CreateAccessKey", code="LimitExceeded"), "202216", 5),
+        ("CreateAccessKey denied goes on to agentic 210101", ct("CreateAccessKey", code="AccessDenied"), "210101", 5),
+        ("StopLogging denied stays 202200", ct("StopLogging", "cloudtrail.amazonaws.com", code="AccessDenied"), "202200", 13),
         ("CreateLoginProfile", ct("CreateLoginProfile"), "202206", 12),
         ("DeactivateMFADevice", ct("DeactivateMFADevice"), "202207", 12),
         ("AttachUserPolicy AdministratorAccess", ct("AttachUserPolicy", request={"userName": "bob", "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"}), "202208", 13),
@@ -380,7 +382,55 @@ def aws():
     for i in range(6):
         burst.append(("console sign-in failure %d/6" % (i + 1), console("Failure", arn="arn:aws:iam::111122223333:user/bruteforced"),
                       "202204" if i == 5 else "80254", 12 if i == 5 else 5))
-    return a, burst
+    return a, burst, aws_denied_sweep()
+
+
+# The AWS rules claim CloudTrail events before Agentic AI rule 210101 (AWS API call denied) can; 210101 also hangs under
+# 202216, so the Agentic AI denied-sweep rule 210111 (15 denied calls to other APIs from one identity in 10 minutes)
+# still counts denied calls to the APIs they watch.
+AWS_WATCHED = [("iam", "CreateAccessKey", "AccessDenied"), ("iam", "CreateLoginProfile", "AccessDenied"),
+               ("iam", "UpdateLoginProfile", "AccessDenied"), ("iam", "DeactivateMFADevice", "AccessDenied"),
+               ("iam", "PutUserPolicy", "AccessDenied"), ("iam", "PutRolePolicy", "AccessDenied"),
+               ("s3", "PutBucketPolicy", "AccessDenied"), ("s3", "DeleteBucketPublicAccessBlock", "AccessDenied"),
+               ("kms", "DisableKey", "AccessDeniedException"), ("kms", "ScheduleKeyDeletion", "AccessDeniedException")]
+OTHER_APIS = [("iam", "ListUsers", "AccessDenied"), ("ec2", "DescribeInstances", "Client.UnauthorizedOperation"),
+              ("iam", "ListRoles", "AccessDenied"), ("s3", "ListBuckets", "AccessDenied"),
+              ("ec2", "DescribeVpcs", "Client.UnauthorizedOperation"), ("kms", "ListKeys", "AccessDeniedException"),
+              ("secretsmanager", "ListSecrets", "AccessDeniedException"), ("lambda", "ListFunctions", "AccessDeniedException"),
+              ("rds", "DescribeDBInstances", "AccessDenied"), ("dynamodb", "ListTables", "AccessDeniedException"),
+              ("sns", "ListTopics", "AccessDenied"), ("sqs", "ListQueues", "AccessDenied"),
+              ("logs", "DescribeLogGroups", "AccessDeniedException"), ("ssm", "DescribeParameters", "AccessDeniedException")]
+REFUSED_ONLY = [("iam", "DeleteVirtualMFADevice"), ("iam", "PutGroupPolicy"), ("s3", "PutBucketAcl"),
+                ("s3", "DeleteAccountPublicAccessBlock")]
+
+
+def aws_denied_sweep():
+    cases = []
+
+    def call(who, i, n, svc, name, code, want, level, note="denied"):
+        cases.append(("%s %2d/%d: %s %s" % (who, i, n, name, note),
+                      ct(name, svc + ".amazonaws.com", arn="arn:aws:iam::111122223333:user/" + who, code=code), want, level))
+
+    # 10 denied calls to APIs the AWS rules watch and 4 to others, then a 15th: a sweep.
+    calls = AWS_WATCHED + OTHER_APIS[:5]
+    for i, (svc, name, code) in enumerate(calls):
+        call("mostly-watched", i + 1, 15, svc, name, code, "210111" if i == 14 else "210101", 12 if i == 14 else 5)
+    # 14 denied calls to other APIs, then a 15th to a watched one: 210111 fires under 202216 too.
+    calls = OTHER_APIS + AWS_WATCHED[:1]
+    for i, (svc, name, code) in enumerate(calls):
+        call("ends-watched", i + 1, 15, svc, name, code, "210111" if i == 14 else "210101", 12 if i == 14 else 5)
+    # Near miss: calls refused for another reason stay 202216 and don't count, so the 15th stays 210101.
+    calls = [(svc, name) for svc, name, _ in AWS_WATCHED] + REFUSED_ONLY
+    for i, (svc, name) in enumerate(calls):
+        call("not-denied", i + 1, 15, svc, name, "ValidationError", "202216", 5, "refused, not denied")
+    call("not-denied", 15, 15, "iam", "ListUsers", "AccessDenied", "210101", 5)
+    # Near miss: a denied attempt to turn off logging stays 202200 (13) and doesn't count.
+    calls = OTHER_APIS[:13]
+    for i, (svc, name, code) in enumerate(calls):
+        call("tamper", i + 1, 15, svc, name, code, "210101", 5)
+    call("tamper", 14, 15, "cloudtrail", "StopLogging", "AccessDenied", "202200", 13)
+    call("tamper", 15, 15, "ssm", "DescribeParameters", "AccessDeniedException", "210101", 5)
+    return cases
 
 
 def github():
@@ -544,13 +594,14 @@ def claude():
 
 
 def phases():
-    aws_main, aws_burst = aws()
+    aws_main, aws_burst, aws_sweep = aws()
     gh_main, gh_clones = github()
     return [
         ("windows", windows()),
         ("active_directory", active_directory()),
         ("aws", aws_main),
         ("aws_console_failures", aws_burst),
+        ("aws_denied_sweep", aws_sweep),
         ("github", gh_main),
         ("github_bulk_clone", gh_clones),
         ("gcp", gcp_cases()),
