@@ -37,6 +37,9 @@ events that matter to 12 and above, and leave Wazuh's own alerts below 12 unchan
 Wazuh's GuardDuty rules pick a level by searching the severity's digits (a severity of 1.7 matches
 "7"); 202220 and 202221 read the number.
 
+A call made with an ARTEX user agent (an agentic AI attack framework) alerts as Agentic AI rule 210102
+at 12 instead of the level-12 rules above. The level-13 rules (202200, 202201, 202208) keep their alert.
+
 ## Requirements
 
 Wazuh's [aws-s3 module](https://documentation.wazuh.com/current/cloud-security/amazon/services/index.html),

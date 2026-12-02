@@ -18,7 +18,8 @@
   210105) can. Those rules also hang under 202216, so a refused call to one of the APIs here still
   ends on them: a DryRun test on 210100, a denied call on 210101, an ARTEX user agent on 210102
   (level 12). Their burst rules 210110 and 210111 count them. A refused attempt to turn off logging
-  or detection stays on 202200 or 202201 at 13.
+  or detection stays on 202200 or 202201 at 13. 210102 also hangs under the level-12 rules here,
+  so an ARTEX user agent is named on the calls they take too; the level-13 rules keep their alert.
 
   Created by SOCFortress. https://www.socfortress.co info@socfortress.co
 -->

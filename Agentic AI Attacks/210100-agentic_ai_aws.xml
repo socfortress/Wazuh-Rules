@@ -14,6 +14,9 @@
   under it too, so a refused call still ends on them: DryRun tests still count toward 210110, denied calls toward
   210111, and an ARTEX user agent still alerts at 12. Refused attempts to turn off logging or detection stay on
   202200 or 202201 at 13.
+
+  210102 (ARTEX user agent) also hangs under the level-12 AWS rules, so it names ARTEX on the calls they take too. The
+  level-13 ones (202200, 202201, 202208) keep their alert: a child at 12 would lower it.
 -->
 <group name="amazon,aws,aws_cloudtrail,agentic_ai,">
 
@@ -44,7 +47,7 @@
 
   <!-- frameworks/artex/sigma/cloud/aws/aws_cloudtrail_artex_user_agent.yml | Sigma ea96b8da-687c-502e-b65b-938836e55638 -->
   <rule id="210102" level="12">
-    <if_sid>80200, 80202, 80203, 80250, 202216</if_sid>
+    <if_sid>80200, 80202, 80203, 80250, 202202, 202205, 202206, 202207, 202209, 202210, 202211, 202212, 202213, 202216</if_sid>
     <field name="aws.userAgent" type="pcre2">(?i)(?:artex-readonly/|artex-pentest/|artex-audit/|artex-verify/|artex-spawn/|ARTEX-worker/|artex-enrich/|artex-i21861-canary|artex-agent|artex-judge-|ARTeX-authorized-pentest|Mozilla/5\.0 ARTeX|Mozilla/5\.0 \(ARTEX\)|ArtExVerify/|ArtEx/1\.0|scopeweaver|spa-api-recon)</field>
     <description>Agentic AI framework ARTEX: ARTEX user agent in AWS CloudTrail ($(aws.eventName)) for $(aws.userIdentity.arn)</description>
     <mitre>
