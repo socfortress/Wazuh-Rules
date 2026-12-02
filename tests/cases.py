@@ -383,6 +383,13 @@ def aws():
         ("control: agentic DryRun rule still fires", ct("RunInstances", "ec2.amazonaws.com", code="Client.DryRunOperation"), "210100", 4),
         ("DryRun opening a security group goes on to agentic 210100", ct("AuthorizeSecurityGroupIngress", "ec2.amazonaws.com", code="Client.DryRunOperation", request=SG_OPEN), "210100", 4),
         ("ARTEX user agent, CreateAccessKey denied, goes on to agentic 210102", ct("CreateAccessKey", code="AccessDenied", extra={"userAgent": "artex-pentest/1.4"}), "210102", 12),
+        ("ARTEX user agent, CreateAccessKey: agentic 210102 over 202205", ct("CreateAccessKey", extra={"userAgent": "artex-pentest/1.4"}), "210102", 12),
+        ("ARTEX user agent, PutBucketPolicy: agentic 210102 over 202212", ct("PutBucketPolicy", "s3.amazonaws.com", extra={"userAgent": "ARTEX-worker/2.0"}), "210102", 12),
+        ("ARTEX user agent, root account: agentic 210102 over 202202", ct("ListBuckets", "s3.amazonaws.com", arn="arn:aws:iam::111122223333:root", utype="Root", extra={"userAgent": "artex-readonly/1.0"}), "210102", 12),
+        ("ARTEX user agent, DryRun opening a security group: agentic 210102", ct("AuthorizeSecurityGroupIngress", "ec2.amazonaws.com", code="Client.DryRunOperation", request=SG_OPEN, extra={"userAgent": "artex-verify/1.0"}), "210102", 12),
+        ("ARTEX browser, console sign-in without MFA: agentic 210102", ct("ConsoleLogin", "signin.amazonaws.com", response={"ConsoleLogin": "Success"}, extra={"additionalEventData": {"MFAUsed": "No"}, "eventType": "AwsConsoleSignIn", "userAgent": "Mozilla/5.0 ARTeX"}), "210102", 12),
+        ("control: ARTEX user agent, StopLogging stays 202200 at 13", ct("StopLogging", "cloudtrail.amazonaws.com", extra={"userAgent": "artex-pentest/1.4"}), "202200", 13),
+        ("control: ARTEX user agent, AdministratorAccess stays 202208 at 13", ct("AttachUserPolicy", request={"userName": "bob", "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"}, extra={"userAgent": "artex-pentest/1.4"}), "202208", 13),
         ("root searching logs for secrets, denied, goes on to agentic 210105", ct("FilterLogEvents", "logs.amazonaws.com", arn="arn:aws:iam::111122223333:root", utype="Root", code="AccessDenied", request={"logGroupName": "app", "filterPattern": "password"}), "210105", 10),
     ]
     burst = []
