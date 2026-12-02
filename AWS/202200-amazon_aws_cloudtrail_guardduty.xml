@@ -14,6 +14,12 @@
   take an alert back below 12 (a refused call, AWS acting for the root account) are children of
   the rules they lower.
 
+  Refused calls. These rules claim CloudTrail events before the Agentic AI AWS rules (210100-
+  210105) can. Those rules also hang under 202216, so a refused call to one of the APIs here still
+  ends on them: a DryRun test on 210100, a denied call on 210101, an ARTEX user agent on 210102
+  (level 12). Their burst rules 210110 and 210111 count them. A refused attempt to turn off logging
+  or detection stays on 202200 or 202201 at 13.
+
   Created by SOCFortress. https://www.socfortress.co info@socfortress.co
 -->
 <group name="amazon,aws,">
@@ -198,7 +204,8 @@
     </mitre>
   </rule>
 
-  <!-- Below 12 again: what the rules above match but didn't happen, or isn't a person. -->
+  <!-- Below 12 again: what the rules above match but didn't happen, or isn't a person. Refused
+       calls go on to the Agentic AI AWS rules when one matches (see the top). -->
   <rule id="202216" level="5">
     <if_sid>202202, 202205, 202206, 202207, 202208, 202209, 202210, 202211, 202212, 202213</if_sid>
     <field name="aws.errorCode" type="pcre2">.</field>
