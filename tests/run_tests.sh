@@ -42,10 +42,15 @@ trap cleanup EXIT
 in_c() { docker exec "$NAME" "$@"; }
 wait_api() {  # the image's first-boot setup is done once the API answers; restarting earlier races it
   local r
+  # Once this script has killed wazuh-modulesd (below), the 4.14 API refuses every login with error 1017: "Some Wazuh
+  # daemons are not ready yet in node ... (wazuh-modulesd->failed)", or "->stopped". That answer, with modulesd the
+  # only daemon down, also means first boot is done: the image sets the API password before it starts Wazuh.
+  local only_modulesd_down='not ready yet in node [^(]*\(wazuh-modulesd->[a-z]+\)'
   for _ in $(seq 1 60); do
     r="$(docker exec -e "PW=$API_PW" "$NAME" sh -c \
       'curl -sk -u "wazuh-wui:$PW" -X POST "https://localhost:55000/security/user/authenticate?raw=true"' 2>/dev/null || true)"
     case "$r" in ey*) return 0 ;; esac
+    [[ $r =~ $only_modulesd_down ]] && return 0
     sleep 5
   done
   echo "manager API did not come up" >&2
