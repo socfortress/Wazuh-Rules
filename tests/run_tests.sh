@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Tests the 202000-202799 rules in a throwaway local wazuh-manager container. It touches no live manager.
+# Tests the 202000-202799 rules and the Sysmon Event 29 rules (109212, 128101-128114) in a throwaway local
+# wazuh-manager container. It touches no live manager.
 #
 #   bash tests/run_tests.sh [--image IMAGE] [--keep] [--phase NAME ...]
 #
 # 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.7) with no published ports.
 # 2. Installs every *.xml of this repository the way wazuh_socfortress_rules.sh does (flattened into etc/rules, its
 #    decoder files moved to etc/decoders) and the SOCFortress <ruleset> block, and archives every event.
-# 3. Fails if wazuh-analysisd -t prints anything about the 202000-202799 rules.
+# 3. Fails if wazuh-analysisd -t prints anything about these rules.
 # 4. Runs tests/cases.py.
 #
 # Requires: docker, python3, openssl. The image's vulnerability-detection feed download is turned off before it can
@@ -19,6 +20,8 @@ IMAGE="wazuh/wazuh-manager:4.14.7"
 KEEP=0
 PHASES=()
 PYTHON="${PYTHON:-python3}"
+# The rules under test, for the analysisd -t and runtime-warning checks.
+RULES_RE='\b(202[0-7][0-9]{2}|109212|1281[0-9]{2})\b'
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -117,7 +120,7 @@ in_c sh -c 'rm -rf /var/ossec/tmp/*'
 
 echo "[*] wazuh-analysisd -t: messages about these rules (expect none)"
 in_c sh -c '/var/ossec/bin/wazuh-analysisd -t > /tmp/analysisd-t.log 2>&1' || { in_c cat /tmp/analysisd-t.log; exit 1; }
-if in_c grep -E '\b202[0-7][0-9]{2}\b' /tmp/analysisd-t.log; then echo "analysisd reported problems with these rules" >&2; exit 1; fi
+if in_c grep -E "$RULES_RE" /tmp/analysisd-t.log; then echo "analysisd reported problems with these rules" >&2; exit 1; fi
 echo "    (none)"
 in_c sh -c ': > /var/ossec/logs/ossec.log; /var/ossec/bin/wazuh-control restart >/dev/null 2>&1' || true
 wait_analysisd
@@ -126,5 +129,5 @@ STATUS=0
 "$PYTHON" -I "$HERE/cases.py" --container "$NAME" "${PHASES[@]+"${PHASES[@]}"}" || STATUS=$?
 
 echo "[*] runtime warnings that name these rules (expect none)"
-in_c sh -c 'grep -E "WARNING|ERROR" /var/ossec/logs/ossec.log | grep -E "\b202[0-7][0-9]{2}\b" || echo "    (none)"'
+in_c sh -c "grep -E 'WARNING|ERROR' /var/ossec/logs/ossec.log | grep -E '$RULES_RE' || echo '    (none)'"
 exit $STATUS

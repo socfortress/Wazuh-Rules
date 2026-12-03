@@ -29,6 +29,40 @@ that logs Events 1, 8, 10 and 11.
 | 202004 | 12 | DLL injection through `mavinject.exe /INJECTRUNNING` |
 | 202005 | 12 | A remote thread created by anything but dwm, csrss, wininit, services or smss |
 
+## Sysmon Event 29: executable file written (109212, 128101-128199)
+
+Sysmon 15.0 added Event 29, FileExecutableDetected, which needs a configuration with schemaversion 4.90 or later. It
+logs an executable file being written (detected by its PE content, whatever the extension) with its hashes. It is
+audit only: nothing is blocked. The stock ruleset has no rule for it, so without these rules every Event 29 stays
+at level 0.
+
+The parent, 109212 in `Sysmon New Events/109100-win_sysmon_new_events.xml`, puts every Event 29 at level 3.
+`128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml` then names and levels it by the RuleName that the SOCFortress
+Sysmon configuration gives it. These rules match the exact RuleName strings, so a renamed filter in the
+configuration falls back to the parent's level 3.
+
+| Rule | Level | RuleName (`technique_name=`) |
+|---|---|---|
+| 128101 | 12 | Executable Written to Startup Folder |
+| 128102 | 10 | Executable Written over Admin Share (`System` writing into `C:\Windows` over SMB) |
+| 128103 | 12 | Executable Written with Double File Extension |
+| 128104 | 12 | Executable Written by Office Application |
+| 128105 | 12 | Executable Written by Windows Script Host |
+| 128106 | 10 | Executable Written by System Binary Proxy |
+| 128107 | 10 | Executable Written by WMI |
+| 128108 | 10 | Executable Written by Download Utility |
+| 128109 | 3 | Executable Written by PowerShell |
+| 128110 | 3 | Executable Written by Windows Command Shell |
+| 128111 | 10 | Executable Written to Staging Folder |
+| 128112 | 3 | Executable Downloaded by Browser |
+| 128113 | 3 | Executable Written to Downloads Folder |
+| 128114 | 10 | PowerShell or cmd writing into one of the staging folders |
+
+The configuration names an event after the first filter it matches, and it checks the writer before the staging
+folders. A PowerShell or cmd write into `C:\Users\Public` therefore carries the PowerShell or cmd name, and 128114
+raises it to the staging folder's level 10. Its folder list is the configuration's staging-folder list: keep the
+two in step.
+
 ## Sysmon sensor health rules (200600-200699)
 
 `sysmon_sensor_health_rules.xml` alerts when the Sysmon sensor itself stops working. Before these rules,

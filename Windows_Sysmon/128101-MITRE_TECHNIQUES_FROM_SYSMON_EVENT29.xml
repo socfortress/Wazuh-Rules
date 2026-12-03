@@ -1,0 +1,165 @@
+<!--
+  Sysmon Event 29: FileExecutableDetected (Sysmon 15.0+, configuration schema 4.90). Sysmon logs an executable file
+  being written (detected by its PE content, whatever the extension), with its hashes. It is audit only: nothing is
+  blocked.
+
+  Parent: 109212 in "Sysmon New Events/109100-win_sysmon_new_events.xml" (level 3). Every Event 29 alerts there at
+  least, including a RuleName these rules don't know.
+
+  The children below match the exact RuleName strings of the SOCFortress Sysmon configuration's Event 29 include
+  group. The configuration names an event after the first filter it matches. Rename a filter there and its rule
+  here stops matching: the event then stays on the parent at level 3.
+
+  Levels:
+    12  rarely legitimate: Startup folder, double extension, Office application, Windows Script Host.
+    10  suspicious, with some admin use: admin share, system binary proxy, WMI, download utility, staging folder.
+     3  context, common in IT automation and user downloads: PowerShell, cmd, browser, Downloads folder.
+        128114 raises PowerShell and cmd to 10 when the file lands in a staging folder. The configuration checks the
+        writer before the staging folder, so those events carry the PowerShell or cmd name.
+-->
+<group name="windows,sysmon,">
+  <rule id="128101" level="12">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1547.001,technique_name=Executable Written to Startup Folder$</field>
+    <description>Sysmon - Event 29: Executable written to a Startup folder: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1547.001</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128102" level="10">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1021.002,technique_name=Executable Written over Admin Share$</field>
+    <description>Sysmon - Event 29: Executable written over an admin share (SMB): $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1021.002</id>
+      <id>T1570</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128103" level="12">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1036.007,technique_name=Executable Written with Double File Extension$</field>
+    <description>Sysmon - Event 29: Executable written with a double file extension: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1036.007</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128104" level="12">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1204.002,technique_name=Executable Written by Office Application$</field>
+    <description>Sysmon - Event 29: Office application wrote an executable: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1204.002</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128105" level="12">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1059.005,technique_name=Executable Written by Windows Script Host$</field>
+    <description>Sysmon - Event 29: Windows Script Host wrote an executable: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1059.005</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128106" level="10">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1218,technique_name=Executable Written by System Binary Proxy$</field>
+    <description>Sysmon - Event 29: System binary proxy wrote an executable: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1218</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128107" level="10">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1047,technique_name=Executable Written by WMI$</field>
+    <description>Sysmon - Event 29: WMI wrote an executable: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1047</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128108" level="10">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1105,technique_name=Executable Written by Download Utility$</field>
+    <description>Sysmon - Event 29: Download utility wrote an executable: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1105</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128109" level="3">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1059.001,technique_name=Executable Written by PowerShell$</field>
+    <description>Sysmon - Event 29: PowerShell wrote an executable: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1059.001</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128110" level="3">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1059.003,technique_name=Executable Written by Windows Command Shell$</field>
+    <description>Sysmon - Event 29: Windows Command Shell wrote an executable: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1059.003</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128111" level="10">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1105,technique_name=Executable Written to Staging Folder$</field>
+    <description>Sysmon - Event 29: Executable written to a staging folder: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1105</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128112" level="3">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1105,technique_name=Executable Downloaded by Browser$</field>
+    <description>Sysmon - Event 29: Browser downloaded an executable: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1105</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <rule id="128113" level="3">
+    <if_sid>109212</if_sid>
+    <field name="win.eventdata.ruleName">^technique_id=T1105,technique_name=Executable Written to Downloads Folder$</field>
+    <description>Sysmon - Event 29: Executable written to a Downloads folder: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1105</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  <!-- The same folders as the configuration's "Executable Written to Staging Folder" filter (any user can write
+       there). Keep the two lists in step. Wazuh doubles every backslash in eventchannel values, so each
+       path backslash is \\\\ here. -->
+  <rule id="128114" level="10">
+    <if_sid>128109, 128110</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)(?::\\\\Users\\\\Public\\\\|:\\\\PerfLogs\\\\|:\\\\Windows\\\\Tasks\\\\|:\\\\Windows\\\\Fonts\\\\|:\\\\Windows\\\\Debug\\\\|:\\\\Windows\\\\Help\\\\|:\\\\Windows\\\\tracing\\\\|:\\\\Windows\\\\Registration\\\\CRMLog\\\\|:\\\\Windows\\\\System32\\\\Tasks\\\\|:\\\\Windows\\\\SysWOW64\\\\Tasks\\\\|:\\\\Windows\\\\System32\\\\spool\\\\drivers\\\\color\\\\|:\\\\Windows\\\\System32\\\\spool\\\\PRINTERS\\\\|:\\\\Windows\\\\System32\\\\spool\\\\SERVERS\\\\|:\\\\Windows\\\\System32\\\\Microsoft\\\\Crypto\\\\RSA\\\\MachineKeys\\\\|:\\\\Windows\\\\System32\\\\FxsTmp\\\\|:\\\\Windows\\\\SysWOW64\\\\FxsTmp\\\\|:\\\\Windows\\\\System32\\\\com\\\\dmp\\\\|:\\\\Windows\\\\SysWOW64\\\\com\\\\dmp\\\\|:\\\\ProgramData\\\\Microsoft\\\\Windows\\\\WER\\\\|\\\\\$Recycle\.Bin\\\\)</field>
+    <description>Sysmon - Event 29: PowerShell or cmd wrote an executable to a staging folder: $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <mitre>
+      <id>T1105</id>
+    </mitre>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+</group>

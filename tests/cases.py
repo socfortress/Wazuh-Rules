@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Test cases for the 202000-202799 rules, injected into a throwaway manager by run_tests.sh.
+"""Test cases for the 202000-202799 rules and the Sysmon Event 29 rules (109212, 128101-128114), injected into a
+throwaway manager by run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
 rule, and controls must stay on the stock or SOCFortress rule they ended on before. Events go through analysisd's
@@ -92,10 +93,18 @@ def access(source, target, mask, rule="-"):
         "sourceUser": SAMPLE_ACCOUNT, "targetUser": r"NT AUTHORITY\SYSTEM"})
 
 
-def filecreate(image, target):
+def filecreate(image, target, rule="-"):
     return winevt(SYSMON, 11, 11, {
-        "ruleName": "-", "utcTime": "2026-12-02 10:00:00.000", "processGuid": guid(1), "processId": "4321",
+        "ruleName": rule, "utcTime": "2026-12-02 10:00:00.000", "processGuid": guid(1), "processId": "4321",
         "image": image, "targetFilename": target, "creationUtcTime": "2026-12-02 10:00:00.000", "user": SAMPLE_ACCOUNT})
+
+
+def fileexec(image, target, rule="-", user=SAMPLE_ACCOUNT, eid=29):
+    """Sysmon Event 29, FileExecutableDetected (Sysmon 15.0+): an executable file written. Its fields, in order."""
+    return winevt(SYSMON, eid, eid, {
+        "ruleName": rule, "utcTime": "2026-12-02 10:00:00.000", "processGuid": guid(1), "processId": "4321",
+        "user": user, "image": image, "targetFilename": target,
+        "hashes": "SHA1=%s,MD5=%s,SHA256=%s,IMPHASH=%s" % ("1" * 40, "2" * 32, "3" * 64, "4" * 32)})
 
 
 def regset(image, key, details):
@@ -622,6 +631,57 @@ def claude():
     ]
 
 
+# The SOCFortress Sysmon configuration's Event 29 RuleNames, byte for byte: the rules match them exactly.
+E29 = {
+    "startup": "technique_id=T1547.001,technique_name=Executable Written to Startup Folder",
+    "admin_share": "technique_id=T1021.002,technique_name=Executable Written over Admin Share",
+    "double_ext": "technique_id=T1036.007,technique_name=Executable Written with Double File Extension",
+    "office": "technique_id=T1204.002,technique_name=Executable Written by Office Application",
+    "wsh": "technique_id=T1059.005,technique_name=Executable Written by Windows Script Host",
+    "proxy": "technique_id=T1218,technique_name=Executable Written by System Binary Proxy",
+    "wmi": "technique_id=T1047,technique_name=Executable Written by WMI",
+    "download": "technique_id=T1105,technique_name=Executable Written by Download Utility",
+    "powershell": "technique_id=T1059.001,technique_name=Executable Written by PowerShell",
+    "cmd": "technique_id=T1059.003,technique_name=Executable Written by Windows Command Shell",
+    "staging": "technique_id=T1105,technique_name=Executable Written to Staging Folder",
+    "browser": "technique_id=T1105,technique_name=Executable Downloaded by Browser",
+    "downloads": "technique_id=T1105,technique_name=Executable Written to Downloads Folder",
+}
+CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+SEVENZIP = r"C:\Program Files\7-Zip\7zG.exe"
+
+
+def sysmon_eid29():
+    temp = r"C:\Users\alice\AppData\Local\Temp"
+    return [
+        ("Startup folder", fileexec(PS, r"C:\Users\alice\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\update.exe", E29["startup"]), "128101", 12),
+        ("admin share: System writes PSEXESVC.exe", fileexec("System", r"C:\Windows\PSEXESVC.exe", E29["admin_share"], user=r"NT AUTHORITY\SYSTEM"), "128102", 10),
+        ("double file extension", fileexec(SEVENZIP, r"C:\Users\alice\Desktop\invoice.pdf.exe", E29["double_ext"]), "128103", 12),
+        ("Office application writes a DLL", fileexec(r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", temp + r"\x.dll", E29["office"]), "128104", 12),
+        ("Windows Script Host writes a PE named .dat", fileexec(r"C:\Windows\System32\wscript.exe", temp + r"\a.dat", E29["wsh"]), "128105", 12),
+        ("system binary proxy (mshta)", fileexec(r"C:\Windows\System32\mshta.exe", temp + r"\s.exe", E29["proxy"]), "128106", 10),
+        ("WMI (WmiPrvSE)", fileexec(r"C:\Windows\System32\wbem\WmiPrvSE.exe", r"C:\Windows\Temp\svc.exe", E29["wmi"]), "128107", 10),
+        ("download utility (certutil)", fileexec(r"C:\Windows\System32\certutil.exe", temp + r"\p.exe", E29["download"]), "128108", 10),
+        ("PowerShell writes to its Temp folder: context", fileexec(PS, temp + r"\setup.exe", E29["powershell"]), "128109", 3),
+        ("cmd copies a tool: context", fileexec(CMD, r"C:\Tools\PsExec64.exe", E29["cmd"]), "128110", 3),
+        ("staging folder (robocopy into C:\\Users\\Public)", fileexec(r"C:\Windows\System32\Robocopy.exe", r"C:\Users\Public\Libraries\x.dat", E29["staging"]), "128111", 10),
+        ("browser download: context", fileexec(CHROME, r"C:\Users\alice\Downloads\Unconfirmed 812.crdownload", E29["browser"]), "128112", 3),
+        ("Downloads folder: context", fileexec(SEVENZIP, r"C:\Users\alice\Downloads\tool\tool.exe", E29["downloads"]), "128113", 3),
+        ("PowerShell into C:\\Users\\Public: raised", fileexec(PS, r"C:\Users\Public\Downloads\update.dat", E29["powershell"]), "128114", 10),
+        ("cmd into C:\\PerfLogs: raised", fileexec(CMD, r"C:\PerfLogs\a.bin", E29["cmd"]), "128114", 10),
+        ("PowerShell into the spool color folder, lower case: raised", fileexec(PS, r"c:\windows\system32\spool\drivers\color\x.icm", E29["powershell"]), "128114", 10),
+        ("cmd into the Recycle Bin: raised", fileexec(CMD, r"C:\$Recycle.Bin\S-1-5-21-1-2-3-1001\$R1.exe", E29["cmd"]), "128114", 10),
+        ("PowerShell into Public on another drive: raised", fileexec(PS, r"D:\Users\Public\x.exe", E29["powershell"]), "128114", 10),
+        ("near miss: C:\\Users\\alice\\Public is not the Public profile", fileexec(PS, r"C:\Users\alice\Public\x.exe", E29["powershell"]), "128109", 3),
+        ("near miss: a browser download into Public stays on the browser rule", fileexec(CHROME, r"C:\Users\Public\Downloads\x.exe", E29["browser"]), "128112", 3),
+        ("a RuleName these rules don't know stays on the parent", fileexec(PS, r"C:\Apps\y.exe", "technique_id=T1105,technique_name=Some Future Filter"), "109212", 3),
+        ("no RuleName stays on the parent", fileexec(PS, r"C:\Apps\y.exe"), "109212", 3),
+        ("near miss: a RuleName with extra text stays on the parent", fileexec(PS, r"C:\Apps\y.exe", E29["startup"] + " (copy)"), "109212", 3),
+        ("near miss: Event 28 is not Event 29", fileexec(PS, r"C:\Users\Public\x.exe", eid=28), "not 109212", None),
+        ("near miss: Event 11 with an Event 29 RuleName", filecreate(PS, r"C:\Users\Public\x.exe", rule=E29["staging"]), "not 1281", None),
+    ]
+
+
 def phases():
     aws_main, aws_burst, aws_sweep, aws_dryrun = aws()
     gh_main, gh_clones = github()
@@ -638,6 +698,7 @@ def phases():
         ("office365", office365()),
         ("entra", entra()),
         ("claude_desktop", claude()),
+        ("sysmon_eid29", sysmon_eid29()),
     ]
 
 
@@ -671,7 +732,8 @@ def restart(container):
 RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active Directory Attacks/202100-ad_kerberos_dcsync.xml",
               "AWS/202200-amazon_aws_cloudtrail_guardduty.xml", "GitHub/202300-github_audit.xml",
               "GCP/202400-gcp_audit_scc.xml", "Office 365/202500-office365_bec.xml",
-              "Microsoft Entra ID/202600-entra_id_risk.xml", "Claude Desktop/202700-claude_desktop.xml"]
+              "Microsoft Entra ID/202600-entra_id_risk.xml", "Claude Desktop/202700-claude_desktop.xml",
+              "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml"]
 
 
 def rule_ids():
@@ -694,7 +756,7 @@ def verdict(want, level, r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="202000-202799 rule tests (run by run_tests.sh)")
+    ap = argparse.ArgumentParser(description="202000-202799 and Sysmon Event 29 rule tests (run by run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")
