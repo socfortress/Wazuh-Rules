@@ -118,4 +118,14 @@
     <options>no_full_log</options>
   </rule>
   
+  <!-- Event 29 (Sysmon 15.0+, configuration schema 4.90): an executable file written, audit only. The children that
+       name and level it by the configuration's RuleName are in Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml. -->
+  <rule id="109212" level="3">
+    <if_sid>61600</if_sid>
+    <field name="win.system.eventID">^29$</field>
+    <description>Sysmon - Event 29: FileExecutableDetected (Executable file written) $(win.eventdata.targetFilename) by $(win.eventdata.image)</description>
+    <options>no_full_log</options>
+    <group>sysmon_event_29,</group>
+  </rule>
+  
 </group>
