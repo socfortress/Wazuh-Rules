@@ -105,6 +105,7 @@ Below are the current rules and integrations currently contained within this rep
 * [Alienvault](https://github.com/socfortress/Wazuh-Rules/tree/main/Domain%20Stats)
 * [Agentic AI Attacks](https://github.com/socfortress/Wazuh-Rules/tree/main/Agentic%20AI%20Attacks) (AI agent attack frameworks, from [ThreatDefence agentic-attack-detections](https://github.com/ThreatDefence/agentic-attack-detections))
 * [Claude Desktop](https://github.com/socfortress/Wazuh-Rules/tree/main/Claude%20Desktop) (AI agent on Windows endpoints)
+* [Endpoint Threats](https://github.com/socfortress/Wazuh-Rules/tree/main/Endpoint%20Threats) (attacker techniques, exploited servers and malware campaigns on Windows and Linux endpoints)
 * Tessian - WIP
 
 ### Roadmap

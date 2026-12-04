@@ -1,0 +1,1760 @@
+<!--
+  Endpoint threats on Windows (203000-203299): attacker techniques, exploited server software and
+  named malware or supply-chain campaigns, from Sysmon and the Windows Security, System,
+  Application and PowerShell logs. Linux process starts are in 203300-endpoint_threats_linux.xml.
+
+  Levels: 14 named malware, a campaign or exploitation; 13 strong attack behaviour; 12 attack
+  behaviour an administrator may also show; below 12, context or a match that needs a check by
+  the analyst (each rule says which).
+
+  What each part needs (README.md has the details and a Sysmon configuration snippet):
+    203000-203062  Sysmon process creation (1), DNS queries (22), pipes (17) and registry (13).
+    203100-203125  Sysmon file (11), registry (13), network (3) and image load (7) events for
+                   paths, keys and DLLs that many Sysmon configurations leave out.
+    203130-203179  Windows logs, some behind an audit setting: scheduled task auditing (4698),
+                   PowerShell script block logging (4104), SQL Server Audit to the Application
+                   log (33205), Detailed File Share (5145), Authorization Policy Change (4704) and
+                   Filtering Platform Connection failures (5157).
+    203180-203192  Approximations: a Sysmon event has no grandparent, no signer for a process
+                   start and no signed status for a process access, so these match what one
+                   event shows. Each comment says what is left out.
+    203200-203255  More process, registry, file, stream, image and driver load detections.
+
+  A Sysmon process creation event names the program started (image) and its parent; the
+  grandparent is not in it. A display name is Sysmon's description, and a publisher is
+  approximated by the company field (not the signer).
+
+  Campaign rules (group endpoint_threats_campaign) match one campaign's names or strings and go
+  stale. Review them by 2027-06-01 and remove those whose campaign is over.
+
+  Precedence. Among the children of a rule, analysisd tries level-0 children first, then the
+  others from the highest level down, and stops at the first that matches. Each rule hangs on
+  its stock parent and on the level-0 rules below it that can take the same event (for process
+  starts 92025 reg.exe, 92028 PowerShell running a script, 92042 netsh, 92069 anything WMI starts
+  and others); otherwise those events would end at level 0. tests/rule_parents.py writes these
+  lists: run it again after a Wazuh upgrade.
+
+  Event data paths arrive with doubled backslashes and quotes as \"; \\+ matches one or two
+  backslashes and \\*" a quote either way. Ampersands and angle brackets arrive as XML entities
+  (the decoder does not unescape them), so the rules match \x26, \x26lt; and \x26gt;.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="windows,sysmon,endpoint_threats,">
+
+  <!-- ===== Process creation (Sysmon 1) ===== -->
+
+  <!-- Python running the base64 payload of the malicious LiteLLM package
+       ("models.litellm.cloud"). -->
+  <rule id="203000" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?=.*exec\(base64\.b64decode)(?=.*kI2NF9TQ1JJUFQgPSAi)(?=.*bW9kZWxzLmxpdGVsbG0uY2xvdWQ)</field>
+    <options>no_full_log</options>
+    <description>Python runs the hidden payload of the malicious LiteLLM package (models.litellm.cloud)</description>
+    <mitre><id>T1195.002</id><id>T1059.006</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- A command started from the browser carrying a "verify you are human" comment
+       (ClickFix): the browser is the parent. -->
+  <rule id="203001" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(brave|chrome|firefox|msedge)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*#)(?=.*(%comspec%|bitsadmin|certutil|cmd|cscript|curl|finger|mshta|powershell|pwsh|regsvr32|rundll32|schtasks|wget|wscript))(?=.*(account|anti-bot|botcheck|captcha|challenge|confirmation|fraud|human|identification|identificator|identity|robot|validation|verification|verify))</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\+(Google\\+Chrome|Microsoft\\+Edge|BraveSoftware\\+Brave-Browser)\\+Application\\+|\\+Mozilla Firefox\\+</field>
+    <options>no_full_log</options>
+    <description>Command with a fake "verify you are human" note started from the browser: $(win.eventdata.image) (ClickFix)</description>
+    <mitre><id>T1204</id><id>T1059</id></mitre>
+  </rule>
+
+  <!-- AutoIt interpreter, renamed and dropped in a user folder, running a script from a
+       user folder (not an .au3 file). -->
+  <rule id="203002" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.company" type="pcre2">(?i)^AutoIt Consulting Ltd</field>
+    <field name="win.eventdata.description" type="pcre2">(?i)^AutoIt v\d Script</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)^[a-z]:\\+(users\\+public|programdata|users\\+[^\\]{1,64}\\+appdata\\+(local\\+temp|local|roaming))\\+[^\\]{1,64}\\+[^\\]{1,64}\.(exe|pif|com|scr)$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?!.*\.au3(\\*"|\s|$)).*\.(exe|pif|com|scr)(\\*")?(\s+/[a-z0-9]{1,32})*\s+(\\*")?([a-z]:)?\\+(users\\+public|programdata|users\\+[^\\"]{1,64}\\+appdata\\+(local|roaming))\\+[^\\"]{1,64}\\+</field>
+    <options>no_full_log</options>
+    <description>AutoIt interpreter in a user folder runs a script from a user folder: $(win.eventdata.image)</description>
+    <mitre><id>T1059.010</id><id>T1036</id></mitre>
+  </rule>
+
+  <rule id="203003" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)^[a-z]:\\+users\\+public\\+music\\+.*\.exe$</field>
+    <options>no_full_log</options>
+    <description>Program running from C:\Users\Public\Music: $(win.eventdata.image)</description>
+    <mitre><id>T1204.002</id><id>T1036.005</id></mitre>
+  </rule>
+
+  <rule id="203004" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)invoke-bloodhound|get-bloodhounddata</field>
+    <options>no_full_log</options>
+    <description>BloodHound collector run by $(win.eventdata.image): Active Directory reconnaissance</description>
+    <mitre><id>T1087.002</id><id>T1482</id></mitre>
+  </rule>
+
+  <!-- Elevated COM objects (CMSTPLUA, ColorDataProxy) used to bypass UAC. -->
+  <rule id="203005" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\dllhost\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)\{(3E5FC7F9-9A51-4367-9063-A120244FBEC7|3E000D72-A845-4CD9-BD83-80C07C3B881F)\}</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(arp|cmd|net|reg|curl|ping|pwsh|wmic|mshta|query|quser|route|whoami|cscript|msiexec|wscript|certreq|netstat|msbuild|certutil|hostname|ipconfig|regsvr32|rundll32|schtasks|taskkill|tasklist|bitsadmin|powershell|systeminfo|installutil)\.exe$</field>
+    <options>no_full_log</options>
+    <description>UAC bypass through an elevated COM object (CMSTPLUA or ColorDataProxy) started $(win.eventdata.image)</description>
+    <mitre><id>T1548.002</id></mitre>
+  </rule>
+
+  <rule id="203006" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^cmstp\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)[/-]nf\b</field>
+    <options>no_full_log</options>
+    <description>CMSTP run with /nf: possible proxy execution or UAC bypass</description>
+    <mitre><id>T1218.003</id></mitre>
+  </rule>
+
+  <rule id="203007" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^cmstp\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(System32|SysWOW64)\\+</field>
+    <field name="win.eventdata.parentImage" type="pcre2" negate="yes">(?i)\\SystemSettings\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*[/-](s|au|ni|ns)\b)(?=.*(%Public%|%AppData%|\\+(Desktop|PerfLogs|Documents|Downloads|ProgramData)\\+|\\+Users\\+(Public|Default|All Users)\\+|\\+Windows\\+Temp\\+|\\+AppData\\+(Local|Roaming|LocalLow)\\+))</field>
+    <options>no_full_log</options>
+    <description>CMSTP silently installs a profile from a user folder: proxy execution or UAC bypass</description>
+    <mitre><id>T1218.003</id><id>T1548.002</id></mitre>
+  </rule>
+
+  <!-- Explorer starts a shell that copies and runs a VBScript. -->
+  <rule id="203008" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\explorer\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|cscript|wscript)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*start)(?=.*exit)(?=.*(\.vbs|\.vbe|VBScript\.Encode))(?=.*(\x26|appdata|roaming|temp|attrib|xcopy))</field>
+    <options>no_full_log</options>
+    <description>Shell started from Explorer stages and runs a VBScript: $(win.eventdata.image)</description>
+    <mitre><id>T1059.005</id><id>T1204.002</id></mitre>
+  </rule>
+
+  <!-- Command names split by empty quotes (po""wershell) to dodge detection. -->
+  <rule id="203009" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|curl)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(c|cm|cmd|cu|cur|curl|po|pow|powe|power|powershell|pw|pws|pwsh)(\\*"){2}[a-z])(?=.*(http|ftp|download|invoke|iex|webclient|bypass|hidden|encoded))</field>
+    <options>no_full_log</options>
+    <description>Command name split by empty quotes to hide it, with a download or hidden-run word: $(win.eventdata.image)</description>
+    <mitre><id>T1027.010</id><id>T1059</id></mitre>
+  </rule>
+
+  <!-- curl saves a file, then it is piped into a shell. -->
+  <rule id="203010" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\bcurl\b.{0,400}\s(-[a-z]*o|--output)\s*\S+.{0,400}\b(more|type)\s+((\x3c|\x26lt;)\s*)?[^|]{1,260}?\^?\|\s*(\\*")?(\S*\\+)?(cmd|powershell|pwsh)\b</field>
+    <options>no_full_log</options>
+    <description>File downloaded with curl and piped into a shell by $(win.eventdata.image)</description>
+    <mitre><id>T1105</id><id>T1059.003</id></mitre>
+  </rule>
+
+  <!-- curl talking to the Telegram bot API, started by a script. A script host behind the
+       shell would be curl's grandparent, which the event does not carry; a script host
+       starting curl directly is the second rule. -->
+  <rule id="203011" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\curl\.exe$</field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(cmd|wscript|cscript|mshta|powershell|pwsh)\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)^(?!.*\\+Program Files( \(x86\))?\\+)(?=.*\.(bat|cmd|vbs|vbe|js|wsf|hta|ps1)\b)</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*api\.telegram\.org/bot)(?=.*(getUpdates|-A |--user-agent|User-Agent:))</field>
+    <options>no_full_log</options>
+    <description>Script uses curl to talk to a Telegram bot: possible command channel or data theft</description>
+    <mitre><id>T1102.002</id><id>T1567</id></mitre>
+  </rule>
+
+  <rule id="203012" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\curl\.exe$</field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(wscript|cscript|mshta)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)api\.telegram\.org/bot</field>
+    <options>no_full_log</options>
+    <description>Script host $(win.eventdata.parentImage) uses curl to talk to a Telegram bot: possible command channel or data theft</description>
+    <mitre><id>T1102.002</id><id>T1567</id></mitre>
+  </rule>
+
+  <!-- Dev Drive created with antivirus filtering turned off. -->
+  <rule id="203013" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*devdrv)(?=.*enable)(?=.*/disallowAv)</field>
+    <options>no_full_log</options>
+    <description>Dev Drive enabled without antivirus filtering by $(win.eventdata.image)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+
+  <!-- Doppelganger, an LSASS dumping tool (process side; the file side is 203103). -->
+  <rule id="203014" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^Doppelganger\.exe$</field>
+    <options>no_full_log</options>
+    <description>Doppelganger credential dumping tool run as $(win.eventdata.image)</description>
+    <mitre><id>T1003.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203015" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)Doppelganger\.exe</field>
+    <options>no_full_log</options>
+    <description>Doppelganger credential dumping tool in a command by $(win.eventdata.image)</description>
+    <mitre><id>T1003.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- A shell relaunches the browser with its last session and a page. -->
+  <rule id="203016" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*/C)(?=.*(chrome|msedge|brave|msedgewebview2)\.exe)(?=.*--hide-crash-restore-bubble)(?=.*--restore-last-session)(?=.*--new-window)(?=.*http)</field>
+    <options>no_full_log</options>
+    <description>Shell restarts the browser with its last session and opens a page: possible session theft or fake page</description>
+    <mitre><id>T1185</id><id>T1204.001</id></mitre>
+  </rule>
+
+  <!-- WSUS web pool running commands (CVE-2025-59287). -->
+  <rule id="203017" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)WsusPool</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|quser|ipconfig|whoami|net|tasklist|taskkill|reg|netstat|systeminfo|hostname|query|arp|route|ping|curl)\.exe$</field>
+    <options>no_full_log</options>
+    <description>WSUS web server started $(win.eventdata.image): exploitation of WSUS (CVE-2025-59287)</description>
+    <mitre><id>T1190</id><id>T1505.003</id></mitre>
+  </rule>
+
+  <!-- Shai-Hulud worm (npm supply chain). -->
+  <rule id="203018" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*github\.com)(?=.*--unattended)(?=.*--name SHA1HULUD)</field>
+    <options>no_full_log</options>
+    <description>Shai-Hulud worm registers this computer as a GitHub runner</description>
+    <mitre><id>T1195.002</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203019" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*\bgit\b)(?=.*checkout)(?=.*-b shai-hulud)</field>
+    <options>no_full_log</options>
+    <description>Shai-Hulud worm creates its git branch</description>
+    <mitre><id>T1195.002</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- A command pasted into Explorer or Run (FileFix) with a download or caret
+       obfuscation. -->
+  <rule id="203020" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\explorer\.exe$</field>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^cmd\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*for /f)(?=.*(\bcurl\b|invoke-webrequest|\biwr\b|invoke-restmethod|\birm\b|Net\.WebClient|Net\.Http|\bwget\b|certutil|[a-z]{1,64}\^{1,64}[a-z]{1,64}\^{1,64}[a-z]{1,64}))</field>
+    <options>no_full_log</options>
+    <description>Command typed into Explorer downloads or hides itself (FileFix)</description>
+    <mitre><id>T1204</id><id>T1105</id></mitre>
+  </rule>
+
+  <rule id="203021" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\wsusservice\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\(csc|werfault|taskhostw)\.exe$</field>
+    <options>no_full_log</options>
+    <description>WSUS service started $(win.eventdata.image): possible exploitation of WSUS</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+  <!-- regsvr32 /u unregisters a security product's DLL. -->
+  <rule id="203022" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^regsvr32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.* /u )(?=.*(defender|windefend|mssense|symantec|norton|crowdstrike|csagent|sentinelone|sentinel|mcafee|trellix|fireeye|carbonblack|amsi\.dll|duocredprov|duocredfilter|duo security))</field>
+    <field name="win.eventdata.parentImage" type="pcre2" negate="yes">(?i)\\+Program Files</field>
+    <field name="win.eventdata.integrityLevel" type="pcre2" negate="yes">(?i)^system$</field>
+    <options>no_full_log</options>
+    <description>Security product component unregistered with regsvr32 /u</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+
+  <!-- A TypeLib key pointed at a script on the internet (COM hijack), process side; the
+       registry side is 203114 and the script side 203178 (PowerShell logging). -->
+  <rule id="203023" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\reg\.exe$</field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(powershell|powershell_ise|pwsh|cmd)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\\+Software\\+Classes\\+TypeLib\\+.*script:.*https?:</field>
+    <options>no_full_log</options>
+    <description>TypeLib registry key pointed at a script on the internet: COM hijack persistence</description>
+    <mitre><id>T1546.015</id></mitre>
+  </rule>
+
+  <rule id="203024" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^powershell\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(Invoke-WebRequest|IWR ))(?=.*http)(?=.*-OutFile)(?=.*\\+Windows\\+Start\sMenu\\+Programs\\+Startup\\+)</field>
+    <options>no_full_log</options>
+    <description>PowerShell downloads a file straight into a Startup folder</description>
+    <mitre><id>T1547.001</id><id>T1105</id></mitre>
+  </rule>
+
+  <rule id="203025" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\powershell\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)((^|\s)(--?|/)(e|ec|en|enc|enco|encod|encode|encoded|encodedcommand)(\s|=|:|$)|FromBase64(String|CharArray))</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\bitsadmin\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i)/util /getieproxy</field>
+    <options>no_full_log</options>
+    <description>Encoded PowerShell starts bitsadmin: hidden download</description>
+    <mitre><id>T1197</id><id>T1027</id></mitre>
+  </rule>
+
+  <!-- Private Character Editor UAC bypass. -->
+  <rule id="203026" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\eudcedit\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|cmd)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Private Character Editor started $(win.eventdata.image): UAC bypass</description>
+    <mitre><id>T1548.002</id></mitre>
+  </rule>
+
+  <!-- Script downloaded from a public IP and run, with a timestamp to dodge caches. -->
+  <rule id="203027" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|cmd)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(irm |Invoke-RestMethod))(?=.*(iex |Invoke-Expression))(?=.*datetime)(?=.*totalseconds)(?=.*\b(?!10\.|127\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|0\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|198\.1[89]\.|2[2-5][0-9]\.)((25[0-5]|2[0-4][0-9]|1?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9][0-9]?)\b)</field>
+    <options>no_full_log</options>
+    <description>PowerShell downloads a script from a public IP address and runs it</description>
+    <mitre><id>T1105</id><id>T1059.001</id></mitre>
+  </rule>
+
+  <!-- A payload hidden in a scheduled task's description, read and run. -->
+  <rule id="203028" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*-command)(?=.*Get-ScheduledTask)(?=.*-TaskName)(?=.*Description)(?=.*(iex |Invoke-Expression))</field>
+    <options>no_full_log</options>
+    <description>Code hidden in a scheduled task description is read and run</description>
+    <mitre><id>T1053.005</id><id>T1027</id></mitre>
+  </rule>
+
+  <rule id="203029" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)python[^\\]*\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?!.*botocore\.auth)(?=.*exec)(?=.*base64\.b64decode)(?=.*(urllib\.request\.urlopen|sys\.executable|subprocess))(?=.*(http|-c ))</field>
+    <options>no_full_log</options>
+    <description>Python runs base64-hidden code that downloads or starts programs</description>
+    <mitre><id>T1059.006</id><id>T1027</id></mitre>
+  </rule>
+
+  <!-- Compiled Python run from a user folder, by pythonw or a renamed Python. -->
+  <rule id="203030" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(Users|ProgramData|PerfLogs|Windows\\+Temp)\\+.*\\pythonw\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\.pyc\W{0,3}$</field>
+    <options>no_full_log</options>
+    <description>Compiled Python script run from a user folder: $(win.eventdata.image)</description>
+    <mitre><id>T1059.006</id></mitre>
+  </rule>
+
+  <rule id="203031" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.description" type="pcre2">(?i)^Python$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)^(?!.*\\(python[^\\]*|pyw?)\.exe$).*\\+(Users|ProgramData|PerfLogs|Windows\\+Temp)\\+</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\.pyc\W{0,3}$</field>
+    <options>no_full_log</options>
+    <description>Renamed Python $(win.eventdata.image) runs a compiled script from a user folder</description>
+    <mitre><id>T1059.006</id><id>T1036.003</id></mitre>
+  </rule>
+
+  <!-- Impacket-style tools (the options are matched case-sensitively, as the tools spell them). -->
+  <rule id="203032" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)python[^\\]*\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?:\s|^)-(dc-ip|target-ip)(?:\s|$)</field>
+    <options>no_full_log</options>
+    <description>Impacket-style attack tool run with Python against a domain controller or target</description>
+    <mitre><id>T1021.002</id><id>T1558</id></mitre>
+  </rule>
+
+  <rule id="203033" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\pythonw\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*-c)(?=.*exec\()(?=.*(urllib|json\.loads|ssl|chr\())</field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\powershell\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)bypass</field>
+    <options>no_full_log</options>
+    <description>PowerShell with execution policy bypass starts hidden Python running network code</description>
+    <mitre><id>T1059.006</id><id>T1059.001</id></mitre>
+  </rule>
+
+  <!-- PsExec pushing an "encryptor" (ransomware deployment). -->
+  <rule id="203034" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\psexec(64)?\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*-accepteula)(?=.*encryptor)</field>
+    <options>no_full_log</options>
+    <description>PsExec pushes an encryptor to other computers: ransomware deployment</description>
+    <mitre><id>T1569.002</id><id>T1486</id></mitre>
+  </rule>
+
+  <!-- Registry keys holding saved passwords exported. -->
+  <rule id="203035" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\reg\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*\b(save|export)\b)(?=.*\\+Software\\+(Aerofox\\+Foxmail|Aerofox\\+FoxmailPreview|DownloadManager\\+Passwords|FTPWare\\+COREFTP\\+Sites|IncrediMail\\+Identities|Martin Prikryl\\+WinSCP 2\\+Sessions|Mobatek\\+MobaXterm|OpenSSH\\+Agent\\+Keys|OpenVPN-GUI\\+configs|ORL\\+WinVNC3\\+Password|Qualcomm\\+Eudora\\+CommandLine|RealVNC\\+WinVNC4|RimArts\\+B2\\+Settings|SimonTatham\\+PuTTY\\+(Sessions|SshHostKeys)|Sota\\+FFFTP|TightVNC\\+Server|WOW6432Node\\+Radmin\\+v3\.0\\+Server\\+Parameters\\+Radmin))</field>
+    <options>no_full_log</options>
+    <description>Registry key with saved passwords (mail, FTP, SSH, VNC, VPN) exported with reg.exe</description>
+    <mitre><id>T1552.002</id></mitre>
+  </rule>
+
+  <!-- Programs pretending to be the browser's notification helper or Windows' cloud
+       notifications, outside their real folders. -->
+  <rule id="203036" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^notification_helper\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\+\d+\.\d+\.\d+\.\d+(\.deleting)?\\+(notification_helper|notification_click_helper|passkey_authenticator_plugin)\.exe$|^[a-z]:\\+Program Files( \(x86\))?\\+Microsoft\\+EdgeCore\\+Optimized\\+[^\\]+$</field>
+    <options>no_full_log</options>
+    <description>Browser notification helper running outside the browser's folder: $(win.eventdata.image)</description>
+    <mitre><id>T1036.005</id></mitre>
+  </rule>
+
+  <rule id="203037" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^CloudNotifications\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)^[a-z]:\\+Windows\\+(System32|SysWOW64)\\+CloudNotifications\.exe$</field>
+    <options>no_full_log</options>
+    <description>Windows cloud notifications program running outside Windows' folder: $(win.eventdata.image)</description>
+    <mitre><id>T1036.005</id></mitre>
+  </rule>
+
+  <!-- Renamed PowerShell run hidden, encoded or without profile. -->
+  <rule id="203038" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.description" type="pcre2">(?i)^(Windows PowerShell|PowerShell ISE|pwsh)$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\(powershell|pwsh|powershell_ise)\.exe$|PowerShell|\\+Program Files|\\+Windows\\+CCM\\+</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)[-/\\](e|en|enc|enco|encod|encode|encoded|encodedcommand)[:=\s]+[A-Za-z0-9+/=]{10,}|[-/\\](w|wi|win|wind|windo|window|windowstyle)[:=\s]*(h|hid|hidden|1)\b|^(?=.*[-/\\](nop|nopr|nopro|noprof|noprofile)\b)(?=.*[-/\\](non|noni|nonin|nonint|noninteractive)\b)</field>
+    <options>no_full_log</options>
+    <description>Renamed PowerShell $(win.eventdata.image) runs hidden or encoded commands</description>
+    <mitre><id>T1036.003</id><id>T1059.001</id></mitre>
+  </rule>
+
+  <rule id="203039" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)javascript:</field>
+    <options>no_full_log</options>
+    <description>rundll32 runs JavaScript: proxy execution</description>
+    <mitre><id>T1218.011</id></mitre>
+  </rule>
+
+  <rule id="203040" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)-[0-9]{9}\.dll.+DllRegisterServer</field>
+    <options>no_full_log</options>
+    <description>rundll32 registers a DLL with a random-number name: malware loader pattern</description>
+    <mitre><id>T1218.011</id></mitre>
+  </rule>
+
+  <!-- A scheduled task starts an unusual program running encoded PowerShell. -->
+  <rule id="203041" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\svchost\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)Schedule</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cscript|mshta|rundll32|python|conhost|forfiles|pcalua|ScriptRunner|mavinject|tracker)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(powershell|pwsh))(?=.*((^|\s)(/|-)(e|ec|enc|enco|encodedcommand)(\s|$)|FromBase64String))</field>
+    <options>no_full_log</options>
+    <description>Scheduled task runs encoded PowerShell through $(win.eventdata.image)</description>
+    <mitre><id>T1053.005</id><id>T1027</id></mitre>
+  </rule>
+
+  <!-- ===== DNS (Sysmon 22) ===== -->
+
+  <!-- bitsadmin's command line is not in a DNS event; the program and the domain are. -->
+  <rule id="203050" level="13">
+    <if_sid>61650, 61644</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\bitsadmin\.exe$</field>
+    <field name="win.eventdata.queryName" type="pcre2">(?i)(githubusercontent\.com|anonfiles\.com|cdn\.discordapp\.com|ddns\.net|dl\.dropboxusercontent\.com|ghostbin\.co|glitch\.me|gofile\.io|hastebin\.com|mediafire\.com|mega\.nz|onrender\.com|pages\.dev|paste\.ee|pastebin\.com|pastebin\.pl|pastetext\.net|privatlab\.com|privatlab\.net|send\.exploit\.in|sendspace\.com|storjshare\.io|supabase\.co|temp\.sh|transfer\.sh|trycloudflare\.com|ufile\.io|oshi\.at|w3spaces\.com|workers\.dev|ydns\.eu|tempfile\.me|volafile\.org|keep\.sh|crop\.sh|sendit\.sh|uguu\.se|file\.io|securesha\.re|ngrok-free\.dev|ngrok-free\.app)\.?$</field>
+    <options>no_full_log</options>
+    <description>bitsadmin looks up file-sharing site $(win.eventdata.queryName): download of a tool or payload</description>
+    <mitre><id>T1197</id><id>T1105</id></mitre>
+  </rule>
+
+  <rule id="203051" level="13">
+    <if_sid>61650, 61644</if_sid>
+    <field name="win.eventdata.queryName" type="pcre2">(?i)(^|\.)(pool\.supportxmr\.com|mine\.c3pool\.com|xmr-(eu1|eu2|us-east1|us-west1|asia1|jp1|au1)\.nanopool\.org|xmr\.2miners\.com|xmr\.hashcity\.org|xmrpool\.eu|pool\.hashvault\.pro|moneroocean\.stream)\.?$</field>
+    <options>no_full_log</options>
+    <description>$(win.eventdata.image) looks up Monero mining pool $(win.eventdata.queryName): cryptominer</description>
+    <mitre><id>T1496</id></mitre>
+  </rule>
+
+  <!-- ===== Named pipes (Sysmon 17) ===== -->
+
+  <!-- The \ROUTER pipe (Routing and Remote Access) created by another program as an
+       ordinary user: pipe impersonation for privilege escalation. -->
+  <rule id="203055" level="13">
+    <if_sid>61645</if_sid>
+    <field name="win.eventdata.pipeName" type="pcre2">(?i)^\\+ROUTER$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)^C:\\+Windows\\+System32\\+svchost\.exe$</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)\\+SYSTEM$|^SYSTEM$</field>
+    <options>no_full_log</options>
+    <description>Routing service pipe \ROUTER created by $(win.eventdata.image): possible privilege escalation by pipe impersonation</description>
+    <mitre><id>T1134.001</id><id>T1068</id></mitre>
+  </rule>
+
+  <!-- ===== Registry values (Sysmon 13) ===== -->
+
+  <rule id="203060" level="14">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\+Software\\+Microsoft\\+Windows\\+CurrentVersion\\+(Run|RunOnce)\\+</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)AceLauncher</field>
+    <options>no_full_log</options>
+    <description>AceLauncher malware set to start at logon: $(win.eventdata.targetObject)</description>
+    <mitre><id>T1547.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203061" level="14">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\+CurrentVersion\\+(Run|RunOnce)\\+sys_compatibility_check$|\\+ConvertMateTask\\+</field>
+    <options>no_full_log</options>
+    <description>Known malware autostart entry written: $(win.eventdata.targetObject) by $(win.eventdata.image)</description>
+    <mitre><id>T1547.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203062" level="13">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\+Software\\+Microsoft\\+(Windows\\+CurrentVersion\\+(Run|RunOnce)|Active Setup\\+Installed Components|Windows NT\\+CurrentVersion\\+Winlogon)\\+</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)^(?=.*powershell)(?=.*(-e |-ec |-enc |-enco |-encodedcommand|FromBase64String|Invoke-Expression|iex ))</field>
+    <options>no_full_log</options>
+    <description>Encoded or hidden PowerShell set to start automatically: $(win.eventdata.targetObject) by $(win.eventdata.image)</description>
+    <mitre><id>T1547.001</id><id>T1547.014</id><id>T1059.001</id></mitre>
+  </rule>
+
+  <!-- ===== Events that many Sysmon configurations leave out: README.md lists what to include
+       ===== -->
+
+  <!-- ===== Files written (Sysmon 11) ===== -->
+
+  <!-- Sysmon logs files created or overwritten, not renamed: a file renamed to
+       .funksec is not seen. -->
+  <rule id="203100" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\.funksec$</field>
+    <options>no_full_log</options>
+    <description>FunkSec ransomware file written by $(win.eventdata.image): files being encrypted</description>
+    <mitre><id>T1486</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- curl itself wrote the DLL (a file event has no parent process). -->
+  <rule id="203101" level="12">
+    <if_sid>61613, 92206, 92207, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\curl\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\.dll$</field>
+    <options>no_full_log</options>
+    <description>curl downloaded a DLL: $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1105</id></mitre>
+  </rule>
+
+  <!-- Mimikatz-style export of the domain's DPAPI backup key or certificates
+       (ntds_capi_*.pfx / .pvk). -->
+  <rule id="203102" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)ntds_capi[^\\]*\.(pfx|pvk)$</field>
+    <options>no_full_log</options>
+    <description>Domain backup key or certificate exported to a file by $(win.eventdata.image)</description>
+    <mitre><id>T1552.004</id><id>T1555</id></mitre>
+  </rule>
+
+  <!-- File side of 203014 and 203015. -->
+  <rule id="203103" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\Doppelganger\.exe$</field>
+    <options>no_full_log</options>
+    <description>Doppelganger credential dumping tool written to disk by $(win.eventdata.image)</description>
+    <mitre><id>T1003.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- Windows side; the Linux side is 203304. -->
+  <rule id="203104" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)(\\shai-hulud-workflow\.yml|\\\.github\\+workflows\\+discussion\.yaml|\\bun_environment\.js|\\setup_bun\.js)$</field>
+    <options>no_full_log</options>
+    <description>Shai-Hulud worm file written by $(win.eventdata.image): $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1195.002</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- SharePoint ToolShell (CVE-2025-53770) web shell in LAYOUTS. -->
+  <rule id="203105" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\+microsoft shared\\+Web Server Extensions\\+.*\\+TEMPLATE\\+LAYOUTS\\+.*spinstall0\.aspx$</field>
+    <options>no_full_log</options>
+    <description>SharePoint ToolShell web shell spinstall0.aspx written (CVE-2025-53770)</description>
+    <mitre><id>T1505.003</id><id>T1190</id></mitre>
+  </rule>
+
+  <!-- A writer started by cmd would count too, but a file event has no parent process. -->
+  <rule id="203106" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\+microsoft shared\\+Web Server Extensions\\+.*\\+TEMPLATE\\+LAYOUTS\\+.*\.aspx$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Web page written into SharePoint's LAYOUTS folder by $(win.eventdata.image): possible web shell</description>
+    <mitre><id>T1505.003</id><id>T1190</id></mitre>
+  </rule>
+
+  <!-- A fake "C:\Windows \" folder (trailing space) to bypass UAC. -->
+  <rule id="203107" level="13">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)^[a-z]:\\+Windows\s\\+</field>
+    <options>no_full_log</options>
+    <description>File written to a fake Windows folder with a space in its name: UAC bypass</description>
+    <mitre><id>T1548.002</id><id>T1036.005</id></mitre>
+  </rule>
+
+  <!-- SAP NetWeaver Visual Composer (CVE-2025-31324) web shell. -->
+  <rule id="203108" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)^(?!.*\\+(WEB-INF|META-INF)(\\|$))(?!.*\.jar$).*\\+usr\\+sap\\+.*j2ee\\+cluster\\+apps\\+sap\.com\\+irj\\+servlet_jsp\\+irj\\+root\\+</field>
+    <options>no_full_log</options>
+    <description>File written to SAP NetWeaver's public web folder: possible web shell (CVE-2025-31324)</description>
+    <mitre><id>T1505.003</id><id>T1190</id></mitre>
+  </rule>
+
+  <!-- ===== Registry values (Sysmon 13) ===== -->
+
+  <rule id="203110" level="12">
+    <if_sid>61615, 92300, 112169</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\bBlockDllInjection$</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)^DWORD \(0x00000001\)$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(AcroCEF|RdrCEF)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Adobe browser process changed its DLL injection protection setting</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+
+  <rule id="203111" level="13">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\SOFTWARE\\+Microsoft\\+Windows Script\\+Settings\\+AmsiEnable$</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)^DWORD \(0x00000000\)$</field>
+    <options>no_full_log</options>
+    <description>Antimalware scanning (AMSI) switched off for scripts by $(win.eventdata.image)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+
+  <rule id="203112" level="12">
+    <if_sid>61615, 92300, 112169</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\Software\\+(Policies\\+)?Microsoft\\+Office\\+.+\\+Security\\+(AccessVBOM|VbaWarnings)$</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)^DWORD \(0x00000001\)$</field>
+    <options>no_full_log</options>
+    <description>Office macro protection turned off ($(win.eventdata.targetObject)) by $(win.eventdata.image)</description>
+    <mitre><id>T1562.001</id><id>T1137</id></mitre>
+  </rule>
+
+  <!-- The RDP bus device link redirected by an ordinary user (privilege escalation). -->
+  <rule id="203113" level="13">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\{28d78fad-5a12-11d1-ae5b-0000f803a8c2\}\\+##\?#ROOT#RDPBUS#0000#\{28d78fad-5a12-11d1-ae5b-0000f803a8c2\}.*\\SymbolicLinkValue$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\java\.exe$</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)(^|\\)SYSTEM$</field>
+    <options>no_full_log</options>
+    <description>RDP bus device link changed by $(win.eventdata.image) as an ordinary user: privilege escalation attempt</description>
+    <mitre><id>T1068</id></mitre>
+  </rule>
+
+  <!-- Registry side: TypeLib pointed at a script on the internet. -->
+  <rule id="203114" level="14">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\Classes\\+TypeLib\\+</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)script:.*https?:</field>
+    <options>no_full_log</options>
+    <description>TypeLib registry key pointed at a script on the internet by $(win.eventdata.image): COM hijack persistence</description>
+    <mitre><id>T1546.015</id></mitre>
+  </rule>
+
+  <!-- ===== Network connections (Sysmon 3) ===== -->
+
+  <!-- Windows Error Reporting connecting out. It uploads crash reports to Microsoft over
+       HTTPS, so port 443 stays below alert level (kept for process context); anything else is a
+       sign code was injected into it. -->
+  <rule id="203120" level="10">
+    <if_sid>61605, 92101, 92108</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(wermgr|WerFault)\.exe$</field>
+    <field name="win.eventdata.initiated" type="pcre2">(?i)^true$</field>
+    <field name="win.eventdata.destinationIp" type="pcre2" negate="yes">^(127\.|::1$|0:0:0:0:0:0:0:1$)</field>
+    <field name="win.eventdata.destinationPort">^443$</field>
+    <options>no_full_log</options>
+    <description>Windows Error Reporting connected out over HTTPS (usually a crash report)</description>
+    <mitre><id>T1055</id></mitre>
+  </rule>
+
+  <rule id="203121" level="13">
+    <if_sid>61605, 92101, 92108</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(wermgr|WerFault)\.exe$</field>
+    <field name="win.eventdata.initiated" type="pcre2">(?i)^true$</field>
+    <field name="win.eventdata.destinationIp" type="pcre2" negate="yes">^(127\.|::1$|0:0:0:0:0:0:0:1$)</field>
+    <field name="win.eventdata.destinationPort" type="pcre2" negate="yes">^(443|53)$</field>
+    <options>no_full_log</options>
+    <description>Windows Error Reporting connected out to port $(win.eventdata.destinationPort): code injected into it</description>
+    <mitre><id>T1055</id><id>T1071</id></mitre>
+  </rule>
+
+  <!-- ===== DLLs loaded (Sysmon 7) ===== -->
+
+  <!-- Chrome and the Claude installer don't ship libcef.dll; one beside them is
+       side-loaded. -->
+  <rule id="203125" level="13">
+    <if_sid>61609</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(chrome|Claude Setup)\.exe$</field>
+    <field name="win.eventdata.imageLoaded" type="pcre2">(?i)\\libcef\.dll$</field>
+    <options>no_full_log</options>
+    <description>$(win.eventdata.image) loaded libcef.dll: DLL side-loading</description>
+    <mitre><id>T1574.002</id></mitre>
+  </rule>
+
+  <!-- ===== Windows logs. Some need an audit setting or a log the agent does not collect by
+       default (README.md): scheduled task auditing (4698), PowerShell script block logging (4104,
+       Microsoft-Windows-PowerShell/Operational), SQL Server Audit to the Application log,
+       Detailed File Share auditing (5145), Authorization Policy Change (4704) and Filtering
+       Platform Connection failures (5157). ===== -->
+
+  <!-- ===== Scheduled task registered (Security 4698; stock 60228) ===== -->
+
+  <rule id="203130" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskName" type="pcre2">(?i)funksec</field>
+    <options>no_full_log</options>
+    <description>FunkSec ransomware scheduled task registered: $(win.eventdata.taskName)</description>
+    <mitre><id>T1053.005</id><id>T1486</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203131" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskContent" type="pcre2">(?i)AceLauncher</field>
+    <options>no_full_log</options>
+    <description>AceLauncher malware scheduled task registered: $(win.eventdata.taskName)</description>
+    <mitre><id>T1053.005</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- Task part; the autorun part is 203180. -->
+  <rule id="203132" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskContent" type="pcre2">(?i)\\+upd\.exe(?![a-z0-9_.-])|PDFast_updater_</field>
+    <options>no_full_log</options>
+    <description>PDFast adware updater scheduled task registered: $(win.eventdata.taskName)</description>
+    <mitre><id>T1053.005</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203133" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskName" type="pcre2">(?i)PDFast_updater_</field>
+    <options>no_full_log</options>
+    <description>PDFast adware updater scheduled task registered: $(win.eventdata.taskName)</description>
+    <mitre><id>T1053.005</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- Task part. -->
+  <rule id="203134" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskContent" type="pcre2">(?i)\\+encryptor[^\\\x3c\x26"]*\.exe</field>
+    <options>no_full_log</options>
+    <description>Scheduled task registered to run an encryptor: $(win.eventdata.taskName) (ransomware)</description>
+    <mitre><id>T1053.005</id><id>T1486</id></mitre>
+  </rule>
+
+  <rule id="203135" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskName" type="pcre2">(?i)\\TVInstallRestore$</field>
+    <options>no_full_log</options>
+    <description>TVInstallRestore scheduled task registered: ransomware persistence</description>
+    <mitre><id>T1053.005</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203136" level="13">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskContent" type="pcre2">(?i)^(?=.*Reflection\.Assembly)(?=.*\.dll)</field>
+    <options>no_full_log</options>
+    <description>Scheduled task loads a .NET DLL straight into memory: $(win.eventdata.taskName)</description>
+    <mitre><id>T1053.005</id><id>T1620</id></mitre>
+  </rule>
+
+  <!-- Registering the task is the earlier sign; the task starting is 203142. -->
+  <rule id="203137" level="12">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskContent" type="pcre2">(?i)^(?=.*node\.exe)(?=.*(^|\s|"|>|;)[-/\\]((min|b)|(w|win|window|windowstyle)\s*(h|hid|hidden|1|m|min|minimized|2))(\s|"|\x3c|\x26|$))</field>
+    <options>no_full_log</options>
+    <description>Scheduled task runs Node.js in a hidden or minimised window: $(win.eventdata.taskName)</description>
+    <mitre><id>T1053.005</id><id>T1059.007</id><id>T1564.003</id></mitre>
+  </rule>
+
+  <rule id="203138" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskContent" type="pcre2">(?i)^(?=.*rundll32\.exe)(?=.*(twain_96\.dll|cleanUp30\.dll))</field>
+    <options>no_full_log</options>
+    <description>Scheduled task runs a known malware DLL with rundll32: $(win.eventdata.taskName)</description>
+    <mitre><id>T1053.005</id><id>T1218.011</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203139" level="13">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskContent" type="pcre2">(?i)^(?=.*node\.exe)(?=.*\.js\b)(?=.*(appdata|\\+Users\\+Public\\+))</field>
+    <options>no_full_log</options>
+    <description>Scheduled task runs a JavaScript file from a user folder with Node.js: $(win.eventdata.taskName)</description>
+    <mitre><id>T1053.005</id><id>T1059.007</id></mitre>
+  </rule>
+
+  <!-- ===== Scheduled task started (Sysmon 1, started by the Task Scheduler): works without
+       task auditing ===== -->
+
+  <!-- Task start. -->
+  <rule id="203140" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(svchost|taskeng|taskhostw)\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)Schedule|taskeng|taskhostw</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(upd|encryptor[^\\]*)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Scheduled task started $(win.eventdata.image): known malware or ransomware encryptor</description>
+    <mitre><id>T1053.005</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- Task start. -->
+  <rule id="203141" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(svchost|taskeng|taskhostw)\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)Schedule|taskeng|taskhostw</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*Reflection\.Assembly)(?=.*\.dll)</field>
+    <options>no_full_log</options>
+    <description>Scheduled task loads a .NET DLL straight into memory: $(win.eventdata.image)</description>
+    <mitre><id>T1053.005</id><id>T1620</id></mitre>
+  </rule>
+
+  <rule id="203142" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(svchost|taskeng|taskhostw)\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)Schedule|taskeng|taskhostw</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*node\.exe)(?=.*(^|\s|\\*")[-/\\]((min|b)|(w|win|window|windowstyle)\s*(h|hid|hidden|1|m|min|minimized|2))(\s|\\*"|$))</field>
+    <options>no_full_log</options>
+    <description>Scheduled task started Node.js in a hidden or minimised window</description>
+    <mitre><id>T1053.005</id><id>T1059.007</id><id>T1564.003</id></mitre>
+  </rule>
+
+  <!-- Any start, not only by a task. -->
+  <rule id="203143" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)twain_96\.dll|cleanUp30\.dll</field>
+    <options>no_full_log</options>
+    <description>rundll32 runs a known malware DLL (twain_96.dll or cleanUp30.dll)</description>
+    <mitre><id>T1218.011</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- Task start. -->
+  <rule id="203144" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(svchost|taskeng|taskhostw)\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)Schedule|taskeng|taskhostw</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*node\.exe)(?=.*\.js\b)(?=.*(appdata|\\+Users\\+Public\\+))</field>
+    <options>no_full_log</options>
+    <description>Scheduled task started Node.js running a JavaScript file from a user folder</description>
+    <mitre><id>T1053.005</id><id>T1059.007</id></mitre>
+  </rule>
+
+  <!-- ===== Security, System and Application logs ===== -->
+
+  <!-- System 7045; stock 61138. -->
+  <rule id="203150" level="14">
+    <if_sid>61138</if_sid>
+    <field name="win.eventdata.serviceName" type="pcre2">(?i)^sliver$</field>
+    <options>no_full_log</options>
+    <description>Service "sliver" installed: Sliver attack framework</description>
+    <mitre><id>T1543.003</id><id>T1569.002</id></mitre>
+  </rule>
+
+  <!-- Security 4781 (stock 60110): a computer account renamed to look like a user or a DC
+       (sAMAccountName spoofing, noPac). -->
+  <rule id="203151" level="13">
+    <if_sid>60110</if_sid>
+    <field name="win.system.eventID">^4781$</field>
+    <field name="win.eventdata.oldTargetUserName" type="pcre2">\$$</field>
+    <field name="win.eventdata.newTargetUserName" type="pcre2">[^$]$</field>
+    <options>no_full_log</options>
+    <description>Computer account $(win.eventdata.oldTargetUserName) renamed to $(win.eventdata.newTargetUserName) without a $: sAMAccountName spoofing (noPac)</description>
+    <mitre><id>T1078.002</id><id>T1068</id></mitre>
+  </rule>
+
+  <!-- Security 4704, needs Authorization Policy Change auditing. -->
+  <rule id="203152" level="13">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4704$</field>
+    <field name="win.eventdata.privilegeList" type="pcre2">(?i)SeEnableDelegationPrivilege</field>
+    <options>no_full_log</options>
+    <description>Right to set up delegation (SeEnableDelegationPrivilege) granted: domain persistence</description>
+    <mitre><id>T1098</id><id>T1484.001</id></mitre>
+  </rule>
+
+  <!-- System 5829. -->
+  <rule id="203153" level="12">
+    <if_sid>61100, 61101, 61113</if_sid>
+    <field name="win.system.eventID">^5829$</field>
+    <field name="win.system.providerName" type="pcre2">(?i)netlogon</field>
+    <options>no_full_log</options>
+    <description>Domain controller allowed a vulnerable Netlogon secure channel (Zerologon exposure)</description>
+    <mitre><id>T1210</id></mitre>
+  </rule>
+
+  <!-- Security 5145, needs Detailed File Share auditing: RemCom or Impacket-style remote
+       command pipes. -->
+  <rule id="203154" level="13">
+    <if_sid>60103, 60104</if_sid>
+    <field name="win.system.eventID">^5145$</field>
+    <field name="win.eventdata.shareName" type="pcre2">(?i)\\+IPC\$$</field>
+    <field name="win.eventdata.relativeTargetName" type="pcre2">(?i)^(?!PSEXESVC).*-(stdin|stdout|stderr)$</field>
+    <options>no_full_log</options>
+    <description>Remote command pipe $(win.eventdata.relativeTargetName) opened over IPC$: remote execution tool</description>
+    <mitre><id>T1021.002</id><id>T1569.002</id></mitre>
+  </rule>
+
+  <!-- Security 5157, needs Filtering Platform Connection failure auditing, which is noisy:
+       the firewall blocking a security agent (EDRSilencer and similar). -->
+  <rule id="203155" level="13">
+    <if_sid>60104</if_sid>
+    <field name="win.system.eventID">^5157$</field>
+    <field name="win.eventdata.application" type="pcre2">(?i)\\(MsSense|SenseIR|SenseCncProxy|SenseNdr|MsMpEng|NisSrv|CSFalconService|CylanceSvc|elasticagent|elasticendpoint|SentinelAgent|TaniumClient|wazuh-agent)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Windows firewall blocked security agent $(win.eventdata.application) from the network: EDR silencing</description>
+    <mitre><id>T1562.004</id><id>T1562.001</id></mitre>
+  </rule>
+
+  <!-- Application log, ESENT 325 and 327: a copy of the AD database opened in a user or temp
+       folder (ntdsutil IFM, esentutl). -->
+  <rule id="203156" level="14">
+    <if_sid>60795</if_sid>
+    <field name="win.system.eventID">^325$|^327$</field>
+    <field name="win.system.message" type="pcre2">(?i)^(?=.*ntds\.dit)(?=.*(AppData|Desktop|Downloads|PerfLogs|Users\\+Public|Temp))</field>
+    <options>no_full_log</options>
+    <description>Copy of the Active Directory database (ntds.dit) opened in a user or temp folder: credential theft</description>
+    <mitre><id>T1003.003</id></mitre>
+  </rule>
+
+  <!-- Application log 33205: needs SQL Server Audit writing to the Application log. -->
+  <rule id="203160" level="13">
+    <if_sid>60600, 61070, 60609, 60640, 60648, 60675, 60715, 60723, 60726, 60749, 60770, 60774, 60791, 60795, 60824, 60838, 61026, 61036, 61054</if_sid>
+    <field name="win.system.eventID">^33205$</field>
+    <field name="win.system.providerName" type="pcre2">(?i)MSSQL</field>
+    <field name="win.system.message" type="pcre2">(?is)^(?=.*object_name:sysadmin)(?=.*statement:alter server role \[sysadmin\] add member)</field>
+    <options>no_full_log</options>
+    <description>SQL Server login added to the sysadmin role</description>
+    <mitre><id>T1098</id></mitre>
+  </rule>
+
+  <rule id="203161" level="12">
+    <if_sid>60600, 61070, 60609, 60640, 60648, 60675, 60715, 60723, 60726, 60749, 60770, 60774, 60791, 60795, 60824, 60838, 61026, 61036, 61054</if_sid>
+    <field name="win.system.eventID">^33205$</field>
+    <field name="win.system.providerName" type="pcre2">(?i)MSSQL</field>
+    <field name="win.system.message" type="pcre2">(?i)statement:DROP DATABASE</field>
+    <options>no_full_log</options>
+    <description>SQL Server database dropped</description>
+    <mitre><id>T1485</id></mitre>
+  </rule>
+
+  <rule id="203162" level="13">
+    <if_sid>60600, 61070, 60609, 60640, 60648, 60675, 60715, 60723, 60726, 60749, 60770, 60774, 60791, 60795, 60824, 60838, 61026, 61036, 61054</if_sid>
+    <field name="win.system.eventID">^33205$</field>
+    <field name="win.system.providerName" type="pcre2">(?i)MSSQL</field>
+    <field name="win.system.message" type="pcre2">(?is)statement:DROP SERVER AUDIT|statement:ALTER SERVER AUDIT.*STATE\s*=?\s*OFF</field>
+    <options>no_full_log</options>
+    <description>SQL Server audit dropped or switched off</description>
+    <mitre><id>T1562.002</id></mitre>
+  </rule>
+
+  <rule id="203163" level="13">
+    <if_sid>60600, 61070, 60609, 60640, 60648, 60675, 60715, 60723, 60726, 60749, 60770, 60774, 60791, 60795, 60824, 60838, 61026, 61036, 61054</if_sid>
+    <field name="win.system.eventID">^33205$</field>
+    <field name="win.system.providerName" type="pcre2">(?i)MSSQL</field>
+    <field name="win.system.message" type="pcre2">(?is)^(?=.*object_name:sp_procoption)(?=.*statement:EXEC)(?=.*N?'on')</field>
+    <options>no_full_log</options>
+    <description>SQL Server procedure set to run at startup (sp_procoption): persistence</description>
+    <mitre><id>T1505.001</id></mitre>
+  </rule>
+
+  <rule id="203164" level="13">
+    <if_sid>60600, 61070, 60609, 60640, 60648, 60675, 60715, 60723, 60726, 60749, 60770, 60774, 60791, 60795, 60824, 60838, 61026, 61036, 61054</if_sid>
+    <field name="win.system.eventID">^33205$</field>
+    <field name="win.system.providerName" type="pcre2">(?i)MSSQL</field>
+    <field name="win.system.message" type="pcre2">(?is)^(?=.*object_name:xp_cmdshell)(?=.*statement:EXEC)</field>
+    <options>no_full_log</options>
+    <description>SQL Server ran an operating system command (xp_cmdshell)</description>
+    <mitre><id>T1505.001</id><id>T1059.003</id></mitre>
+  </rule>
+
+  <!-- ===== Process creation versions of script detections (Sysmon 1) ===== -->
+
+  <rule id="203165" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(wevtutil |EventLogSession))(?=.*(\bcl |GlobalSession\.ClearLog))(?=.*Microsoft-Windows-TerminalServices-RDPClient/Operational)</field>
+    <options>no_full_log</options>
+    <description>Remote Desktop client history log cleared by $(win.eventdata.image): hiding lateral movement</description>
+    <mitre><id>T1070.001</id></mitre>
+  </rule>
+
+  <!-- Process side; the script block side is below. -->
+  <rule id="203166" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*([0-9]{3}, ?){30,})(?=.*\[[cb][hy][at][re]\])(?=.*- ?bxor)(?=.*- ?join\s*'')(?=.*(\biex\b|\bicm\b|\bstart\b|Invoke-?Expression|Invoke-?Command|ScriptBlock|Start-Process))</field>
+    <options>no_full_log</options>
+    <description>XOR-encoded command decoded and run by $(win.eventdata.image)</description>
+    <mitre><id>T1027</id><id>T1140</id><id>T1059.001</id></mitre>
+  </rule>
+
+  <rule id="203167" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|pwsh|cmd)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(Remove-Item |Remove-ItemProperty |\bdel |\bdelete |\berase | rd | ri | rm |rmdir ))(?=.*(Default\.rdp|\\+Microsoft\\+Terminal Server Client\\+(Servers|Default)|\\+Microsoft\\+Windows\\+Recent\\+AutomaticDestinations))</field>
+    <options>no_full_log</options>
+    <description>Remote Desktop connection history deleted by $(win.eventdata.image): hiding lateral movement</description>
+    <mitre><id>T1070.004</id><id>T1112</id></mitre>
+  </rule>
+
+  <!-- Process side; the script block side is below. -->
+  <rule id="203168" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">^(?=.*Reflection\.Assembly\]::Load)(?=.*m_enable)(?=.*Add-Type -TypeDefinition)</field>
+    <options>no_full_log</options>
+    <description>PowerShell patches a security feature in memory (m_enable) by $(win.eventdata.image)</description>
+    <mitre><id>T1562.001</id><id>T1620</id></mitre>
+  </rule>
+
+  <!-- ===== PowerShell script blocks (4104; needs script block logging and the agent
+       collecting Microsoft-Windows-PowerShell/Operational). ===== -->
+  <rule id="203170" level="13">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*(wevtutil |EventLogSession))(?=.*(\bcl |GlobalSession\.ClearLog))(?=.*Microsoft-Windows-TerminalServices-RDPClient/Operational)</field>
+    <options>no_full_log</options>
+    <description>PowerShell script clears the Remote Desktop client history log: hiding lateral movement</description>
+    <mitre><id>T1070.001</id></mitre>
+  </rule>
+  <rule id="203171" level="13">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*\[convert\]::toint32\(.*?,\s*16\)+\s*-bxor.*?\[int\]\[char\])(?=.*[a-z0-9]{200,})|^(?=.*([0-9]{3}, ?){30,})(?=.*\[[cb][hy][at][re]\])(?=.*- ?bxor)(?=.*- ?join\s*'')(?=.*(\biex\b|\bicm\b|\bstart\b|Invoke-?Expression|Invoke-?Command|ScriptBlock|Start-Process))</field>
+    <options>no_full_log</options>
+    <description>PowerShell script decodes an XOR-encoded payload and runs it</description>
+    <mitre><id>T1027</id><id>T1140</id><id>T1059.001</id></mitre>
+  </rule>
+  <rule id="203172" level="12">
+    <if_sid>91801, 91802, 91807, 91812, 91822</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*(Remove-Item |Remove-ItemProperty |\bdel |\bdelete |\berase | rd | ri | rm |rmdir ))(?=.*(Default\.rdp|\\+Microsoft\\+Terminal Server Client\\+(Servers|Default)|\\+Microsoft\\+Windows\\+Recent\\+AutomaticDestinations))</field>
+    <options>no_full_log</options>
+    <description>PowerShell script deletes Remote Desktop connection history: hiding lateral movement</description>
+    <mitre><id>T1070.004</id><id>T1112</id></mitre>
+  </rule>
+  <rule id="203173" level="14">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*MICROS~1\\+WEBSER~1\\+)(?=.*\\+TEMPLATE\\+LAYOUTS)(?=.*(spinstall0\.aspx|\.aspx.*base64String|base64String.*\.aspx))</field>
+    <options>no_full_log</options>
+    <description>PowerShell writes a web shell into SharePoint's LAYOUTS folder (ToolShell, CVE-2025-53770)</description>
+    <mitre><id>T1505.003</id><id>T1190</id></mitre>
+  </rule>
+  <rule id="203174" level="13">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)PowerUpSQL|Invoke-SQLEscalatePriv|Get-SQLServiceAccountPwHash|Invoke-SQLUncPathInjection|Invoke-SQLOSCmd|Get-SQLInstanceDomain|Get-SQLInstanceBroadcast|Get-SQLInstanceScanUDP|Get-SQLServerLinkCrawl|Get-SQLColumnSampleDataThreaded|Get-SQLAuditDatabaseSpec|^(?=.*Get-SQLQuery)(?=.*(xp_cmdshell|xp_regwrite|select @@version|sp_configure))</field>
+    <options>no_full_log</options>
+    <description>PowerUpSQL attack toolkit used against SQL Server</description>
+    <mitre><id>T1046</id><id>T1505.001</id></mitre>
+  </rule>
+  <rule id="203175" level="13">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">[a-zA-Z0-9\-_]{50,}\\*\x22\)\[[0-9\s,]+\]\s*-join</field>
+    <options>no_full_log</options>
+    <description>PowerShell script rebuilds hidden text from a long string by index (obfuscation)</description>
+    <mitre><id>T1027</id></mitre>
+  </rule>
+  <rule id="203176" level="14">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?s)^(?=.*Reflection\.Assembly\]::Load)(?=.*m_enable)(?=.*Add-Type -TypeDefinition)</field>
+    <options>no_full_log</options>
+    <description>PowerShell script patches a security feature in memory (m_enable)</description>
+    <mitre><id>T1562.001</id><id>T1620</id></mitre>
+  </rule>
+  <rule id="203177" level="14">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*Net\.Sockets\.(TCPClient|UdpClient|Socket))(?=.*GetString\([^)]*\)[\s\S]{0,400}((^|[^a-z])iex([^a-z])|invoke-expression))(?=.*(StreamRead|Stream\.Read|GetStream|System\.Text\.ASCIIEncoding|BinaryReader))(?=.*(StreamWrite|Stream\.Write|BinaryWriter))</field>
+    <options>no_full_log</options>
+    <description>PowerShell reverse shell: commands read from a network socket and run</description>
+    <mitre><id>T1059.001</id><id>T1095</id></mitre>
+  </rule>
+  <rule id="203178" level="14">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*(New-ItemProperty|Set-ItemProperty))(?=.*\\+Software\\+Classes\\+TypeLib\\+.*script:.*https?:)</field>
+    <options>no_full_log</options>
+    <description>PowerShell script points a TypeLib registry key at a script on the internet: COM hijack persistence</description>
+    <mitre><id>T1546.015</id></mitre>
+  </rule>
+  <rule id="203179" level="14">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?i)Doppelganger\.exe</field>
+    <options>no_full_log</options>
+    <description>PowerShell script uses the Doppelganger credential dumping tool</description>
+    <mitre><id>T1003.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- ===== Approximations. Each comment says what an EDR would also check that Sysmon does
+       not carry. ===== -->
+  <!-- Autorun part: the Run value itself. -->
+  <rule id="203180" level="14">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)^HKLM\\+SOFTWARE\\+(WOW6432Node\\+)?Microsoft\\+Windows\\+CurrentVersion\\+Run(Once)?\\+</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)\\upd\.exe\\*\"?$</field>
+    <options>no_full_log</options>
+    <description>PDFast malware (upd.exe) set to start for every user: $(win.eventdata.targetObject)</description>
+    <mitre><id>T1547.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+  <!-- An EDR would check the signer of the program that starts the payload; Sysmon gives a
+       signer only on image loads, so this fires on any program or DLL signed with these
+       certificates when it loads (the Sysmon configuration has to log those loads). -->
+  <rule id="203181" level="14">
+    <if_sid>61609</if_sid>
+    <field name="win.eventdata.signature" type="pcre2">(?i)^(UTILITY ACCESS \(SMC-PRIVATE\) LIMITED|KHOKHER ENTERPRISES LLC|HUDDA FOODS \(SMC-PRIVATE\) LIMITED|Arsalan Khan|Naresh Singh|KRZADROPSHIP PRIVATE LIMITED|IBRAHIM MANNAN LLC|SHINE YOUR GUTS \(SMC-PRIVATE\) LIMITED|SEELIV \(SMC-PRIVATE\) LIMITED|SHAHEEN FAIZ)$</field>
+    <options>no_full_log</options>
+    <description>Code signed with a certificate known from malware campaigns ($(win.eventdata.signature)) loaded by $(win.eventdata.image)</description>
+    <mitre><id>T1553.002</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+  <!-- The browser that started PuTTY would be rundll32's grandparent, which the event does not
+       carry; PuTTY starting rundll32 is suspicious on its own. -->
+  <rule id="203182" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\putty\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <options>no_full_log</options>
+    <description>PuTTY started rundll32: trojanised PuTTY loading its payload</description>
+    <mitre><id>T1218.011</id><id>T1195.002</id></mitre>
+  </rule>
+  <!-- The browser, the grandparent, shows as chrome-extension:// in cmd's own command line. -->
+  <rule id="203183" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\cmd\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)chrome-extension://</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(python|pythonw|powershell|pwsh|wscript|cscript|node|mshta)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(ProgramData|PerfLogs|Windows\\+Temp|Users\\+Public)\\+</field>
+    <options>no_full_log</options>
+    <description>Browser extension started $(win.eventdata.image) from a shared folder through cmd: malicious extension</description>
+    <mitre><id>T1176</id><id>T1059</id></mitre>
+  </rule>
+  <rule id="203184" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\cmd\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)chrome-extension://</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(python|pythonw|powershell|pwsh|wscript|cscript|node|mshta)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)encodedcommand|frombase64string</field>
+    <options>no_full_log</options>
+    <description>Browser extension started encoded code in $(win.eventdata.image) through cmd: malicious extension</description>
+    <mitre><id>T1176</id><id>T1027</id></mitre>
+  </rule>
+  <rule id="203185" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\cmd\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)chrome-extension://</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|pwsh)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\s[-/]e(n|c)?\s</field>
+    <options>no_full_log</options>
+    <description>Browser extension started encoded PowerShell through cmd: malicious extension</description>
+    <mitre><id>T1176</id><id>T1059.001</id></mitre>
+  </rule>
+  <!-- A DNS event has no URL path; the domain alone is matched. -->
+  <rule id="203186" level="13">
+    <if_sid>61650, 61644</if_sid>
+    <field name="win.eventdata.queryName" type="pcre2">(?i)calendaromatic</field>
+    <options>no_full_log</options>
+    <description>Calendaromatic malware contacting its server: $(win.eventdata.queryName)</description>
+    <mitre><id>T1071.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+  <!-- Sysmon 10 has no signed status, so this also fires for a signed program in a user folder:
+       check the signer. The Sysmon configuration has to log these handles. -->
+  <rule id="203187" level="12">
+    <if_sid>61612, 92900, 92910, 92920</if_sid>
+    <field name="win.eventdata.sourceImage" type="pcre2">(?i)\\+(AppData\\+Roaming|AppData\\+Local\\+Temp|Users\\+Public|Downloads)\\+|^[a-z]:\\+ProgramData\\+</field>
+    <field name="win.eventdata.targetImage" type="pcre2">(?i)\\dllhost\.exe$</field>
+    <options>no_full_log</options>
+    <description>Program in a user folder opened dllhost, possibly to inject into it (check whether it is signed): $(win.eventdata.sourceImage)</description>
+    <mitre><id>T1055</id></mitre>
+  </rule>
+  <rule id="203188" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\putty\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\schtasks\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*/create)(?=.*/tn )(?=.*/tr )(?=.*/sc )</field>
+    <options>no_full_log</options>
+    <description>PuTTY created a scheduled task: trojanised PuTTY staying on the computer</description>
+    <mitre><id>T1053.005</id><id>T1195.002</id></mitre>
+  </rule>
+  <!-- An EDR would also check the parent's signer, which Sysmon 1 does not carry; the renamed
+       AutoIt in a user folder is matched (203002 fires first when it also matches). -->
+  <rule id="203189" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.description" type="pcre2">(?i)^AutoIt v\d Script</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\AutoIt\d(_x64)?\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(AppData\\+Roaming|AppData\\+Local\\+Temp|Users\\+Public|Downloads)\\+|^[a-z]:\\+ProgramData\\+</field>
+    <options>no_full_log</options>
+    <description>Renamed AutoIt interpreter running from a user folder: $(win.eventdata.image)</description>
+    <mitre><id>T1059.010</id><id>T1036.003</id></mitre>
+  </rule>
+
+  <!-- ===== Approximations that need the analyst's check. The detections behind them depend on
+       something one event does not show (the grandparent, the writer's original file name), so
+       without it they are broad: level 8, with the check in the description. ===== -->
+
+  <!-- The detection is BeyondTrust remote support starting a shell that runs these; the
+       BeyondTrust grandparent is not in the event. -->
+  <rule id="203190" level="8">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\cmd\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(systeminfo|nltest|quser|qwinsta)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i)date|reg</field>
+    <options>no_full_log</options>
+    <description>Discovery command $(win.eventdata.image) run from a shell (check whether remote support software such as BeyondTrust started the shell)</description>
+    <mitre><id>T1082</id><id>T1219</id></mitre>
+  </rule>
+  <rule id="203192" level="8">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\cmd\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\net1?\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\bnet1?(\.exe)?\\*"?\s+(user|localgroup)\b[^\r\n]*?\s/add\b</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i)date|reg</field>
+    <options>no_full_log</options>
+    <description>Account or group member added from a shell (check whether remote support software such as BeyondTrust started the shell)</description>
+    <mitre><id>T1136.001</id><id>T1219</id></mitre>
+  </rule>
+
+  <!-- The detection is a renamed script interpreter (python, node, AutoIt) setting a Run key; a
+       registry event does not carry the writer's original file name. -->
+  <rule id="203191" level="8">
+    <if_sid>61615, 92300, 112169</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\CurrentVersion\\+Run(Once)?\\+</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(Users|ProgramData|PerfLogs|Windows\\+Temp)\\+|^[a-z]:\\+Temp\\+</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\(py|pyw|wscript|cscript)\.exe$|\\[^\\]*(python|node|java|autoit)[^\\]*$</field>
+    <options>no_full_log</options>
+    <description>Program in a user folder set to start at logon (check whether it is a renamed script interpreter): $(win.eventdata.image)</description>
+    <mitre><id>T1547.001</id><id>T1036.003</id></mitre>
+  </rule>
+
+  <!-- ===== More process, registry, file, stream, image and driver load detections ===== -->
+  <rule id="203200" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)^[a-z]:\\+Windows\\+(System32|SysWOW64)\\+wermgr\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2" negate="yes">(?i)-upload|-outproc</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|cscript|ipconfig|mshta|net|net1|netstat|nslookup|powershell_ise|powershell|pwsh|regsvr32|rundll32|systeminfo|whoami|wscript)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i)\\+Windows\\+system32\\+WerConCpl\.dll|LaunchErcApp |-queuereporting|-responsepester</field>
+    <options>no_full_log</options>
+    <description>Windows Error Reporting started $(win.eventdata.image): code injected into it</description>
+    <mitre><id>T1055</id></mitre>
+  </rule>
+  <rule id="203201" level="14">
+    <if_sid>61609</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|pwsh|powershell_ise)\.exe$</field>
+    <field name="win.eventdata.imageLoaded" type="pcre2">(?i)\\Veeam\.Backup\.Common\.dll$</field>
+    <options>no_full_log</options>
+    <description>PowerShell loaded Veeam's library: stored backup credentials being decrypted</description>
+    <mitre><id>T1555</id><id>T1552.001</id></mitre>
+  </rule>
+  <rule id="203202" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)^\\*\"?([a-z]:\\+[^\"]*\\+)?rundll32(\.exe)?\\*\"?\s*$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\WerFault\.exe$</field>
+    <options>no_full_log</options>
+    <description>Program started by rundll32 running with no arguments: injected attack framework (e.g. Cobalt Strike)</description>
+    <mitre><id>T1055</id><id>T1218.011</id></mitre>
+  </rule>
+  <rule id="203203" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^\\*\"?([a-z]:\\+[^\"]*\\+)?rundll32(\.exe)?\\*\"?\s*$</field>
+    <field name="win.eventdata.parentImage" type="pcre2" negate="yes">(?i)\\(svchost|explorer)\.exe$</field>
+    <options>no_full_log</options>
+    <description>rundll32 started with no arguments by $(win.eventdata.parentImage): sacrificial process for injected code</description>
+    <mitre><id>T1055</id><id>T1218.011</id></mitre>
+  </rule>
+  <rule id="203204" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\sc\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*\bcreate\b)(?=.*group)(?=.*admin)</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)(^|\\)(SYSTEM|SYST[EÈ]ME|SISTEMA)$|AUTORITE NT|NT AUTHORITY\\+(SYSTEM|NETWORK SERVICE|LOCAL SERVICE)</field>
+    <options>no_full_log</options>
+    <description>Service created that adds a user to an administrators group</description>
+    <mitre><id>T1543.003</id><id>T1098</id></mitre>
+  </rule>
+  <rule id="203205" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(Documents|OneDrive[^\\]*|Desktop|AppData|Temp|Downloads|Public|ProgramData)\\+</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\+Program Files|\\+Windows\\+|\\+AppData\\+Local\\+Programs\\+|\\+bin\\+</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\.exe\\*\"?\s+\\*\"?[^\"\s]*\.(ttf|otf)\\*\"?\s*$</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i)\\+Fonts\\+|/Fonts/|install|preview</field>
+    <options>no_full_log</options>
+    <description>Program in a user folder run with only a font file: payload hidden in a font</description>
+    <mitre><id>T1027.009</id><id>T1204.002</id></mitre>
+  </rule>
+  <rule id="203206" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\wscript\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)e:vbscript</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i)capainstaller|thumb\.db|\.(vbs|vbe|wsf|mdb)(\\*\")?(\s+.*)?$</field>
+    <options>no_full_log</options>
+    <description>VBScript run from a file without a script extension (wscript //e:vbscript)</description>
+    <mitre><id>T1059.005</id><id>T1036.008</id></mitre>
+  </rule>
+  <rule id="203207" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)vbscript:</field>
+    <options>no_full_log</options>
+    <description>rundll32 runs VBScript: proxy execution</description>
+    <mitre><id>T1218.011</id><id>T1059.005</id></mitre>
+  </rule>
+  <rule id="203208" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\[VeeamBackup\]\.\[dbo\]\.\[Credentials\]|^(?=.*\[Credentials\])(?=.*\[Veeam\.Backup\.Common\.ProtectedStorage\]::GetLocalString)(?=.*Veeam Backup and Replication)|^(?=.*postgres)(?=.*veeambackup)(?=.*user_name)(?=.*credentials)(?=.*password)</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)sqlcmd|psql|Invoke-Sqlcmd|Invoke-SqlExecute|Invoke-DbaQuery|Invoke-SqlQuery</field>
+    <options>no_full_log</options>
+    <description>Veeam's stored credentials read from its database by $(win.eventdata.image)</description>
+    <mitre><id>T1555</id><id>T1552.001</id></mitre>
+  </rule>
+  <rule id="203209" level="14">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*(Invoke-Sqlcmd|Invoke-SqlExecute|Invoke-DbaQuery|Invoke-SqlQuery|sqlcmd|psql))(?=.*(\[VeeamBackup\]\.\[dbo\]\.\[Credentials\]|\[Credentials\].*\[Veeam\.Backup\.Common\.ProtectedStorage\]::GetLocalString|postgres.*veeambackup))</field>
+    <options>no_full_log</options>
+    <description>PowerShell script reads Veeam's stored credentials from its database</description>
+    <mitre><id>T1555</id><id>T1552.001</id></mitre>
+  </rule>
+  <rule id="203210" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.description" type="pcre2">(?i)^Vulkan Loader$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)^[a-z]:\\+windows\\+(system32|syswow64)\\+</field>
+    <options>no_full_log</options>
+    <description>Program calling itself Vulkan Loader runs outside Windows' folder: $(win.eventdata.image)</description>
+    <mitre><id>T1036.005</id></mitre>
+  </rule>
+  <rule id="203211" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.description" type="pcre2">(?i)^(vulkaninfo|Vulkaninfo - Dev Build)$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\vulkaninfo(-64|-32|SDK)?\.exe$</field>
+    <options>no_full_log</options>
+    <description>Program calling itself vulkaninfo runs under another name: $(win.eventdata.image)</description>
+    <mitre><id>T1036.005</id></mitre>
+  </rule>
+  <rule id="203212" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\wbadmin\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(backup|recovery))(?=.*ntds)(?=.*start)</field>
+    <options>no_full_log</options>
+    <description>wbadmin backs up the Active Directory database: credential theft</description>
+    <mitre><id>T1003.003</id></mitre>
+  </rule>
+  <rule id="203213" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\msbuild\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(Users|ProgramData|PerfLogs|Windows\\+Temp)\\+</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\pythonw\.exe$</field>
+    <options>no_full_log</options>
+    <description>MSBuild started Python from a user folder: $(win.eventdata.image)</description>
+    <mitre><id>T1127.001</id><id>T1059.006</id></mitre>
+  </rule>
+  <rule id="203214" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\msbuild\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(Users|ProgramData|PerfLogs|Windows\\+Temp)\\+</field>
+    <field name="win.eventdata.description" type="pcre2">(?i)^Python$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\[^\\]*py[^\\]*\.exe$</field>
+    <options>no_full_log</options>
+    <description>MSBuild started a renamed Python from a user folder: $(win.eventdata.image)</description>
+    <mitre><id>T1127.001</id><id>T1036.003</id></mitre>
+  </rule>
+  <rule id="203215" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|pwsh|powershell_ise|reg)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(\bdel|Remove-Item|\bri ))(?=.*\\+shellex\\+ContextMenuHandlers\\+EPP)</field>
+    <options>no_full_log</options>
+    <description>Defender's "Scan with Microsoft Defender" menu entry removed by $(win.eventdata.image)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203216" level="13">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*(\bdel|Remove-Item|\bri ))(?=.*\\+shellex\\+ContextMenuHandlers\\+EPP)</field>
+    <options>no_full_log</options>
+    <description>PowerShell script removes Defender's "Scan with Microsoft Defender" menu entry</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203217" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\systemsettingsadminflows\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*Defender)(?=.*(DisableEnhancedNotifications\s+1|SpynetReporting\s+0|SubmitSamplesConsent\s+0|RealTimeProtection\s+1|RTP\s+1))</field>
+    <options>no_full_log</options>
+    <description>Defender settings switched off through SystemSettingsAdminFlows</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203218" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|powershell_ise)\.exe$</field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(powershell|cmd|mshta|cscript|wscript|explorer)\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2" negate="yes">(?i)\\+ProgramData\\+Quest\\+KACE\\+</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(Set-MpPreference|Add-MpPreference))(?=.*\$true)(?=.*(SubmitSamplesConsent Never|DisableScriptScanning|DisableRealtimeMonitoring|DisableCloudProtection|DisableAntiSpyware|DisableRemovableDriveScanning|DisableRestorePoint|MAPSReporting Disabled|DisableScanningNetworkFiles|PUAProtection Disabled|DisableIntrusionPreventionSystem|DisableIOAVProtection|DisableBehaviorMonitoring|DisableCatchupFullScan|DisableBlockAtFirstSeen|DisableArchiveScanning))(?!.*Get-MpComputerStatus)</field>
+    <field name="win.eventdata.integrityLevel" type="pcre2" negate="yes">(?i)^System$</field>
+    <options>no_full_log</options>
+    <description>Defender protection switched off with Set-MpPreference by $(win.eventdata.image)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203219" level="13">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*(Set-MpPreference|Add-MpPreference))(?=.*\$true)(?=.*(SubmitSamplesConsent Never|DisableScriptScanning|DisableRealtimeMonitoring|DisableCloudProtection|DisableAntiSpyware|DisableRemovableDriveScanning|DisableRestorePoint|MAPSReporting Disabled|DisableScanningNetworkFiles|PUAProtection Disabled|DisableIntrusionPreventionSystem|DisableIOAVProtection|DisableBehaviorMonitoring|DisableCatchupFullScan|DisableBlockAtFirstSeen|DisableArchiveScanning))(?!.*Get-MpComputerStatus)</field>
+    <options>no_full_log</options>
+    <description>PowerShell script switches Defender protection off (Set-MpPreference)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203220" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|pwsh)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(Uninstall-WindowsFeature|Uninstall-Feature))(?=.*Windows-Defender)</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)(^|\\)(SYSTEM|SYST[EÈ]ME|SISTEMA)$|AUTORITE NT|NT AUTHORITY\\+(SYSTEM|NETWORK SERVICE|LOCAL SERVICE)</field>
+    <options>no_full_log</options>
+    <description>Microsoft Defender uninstalled with PowerShell</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203221" level="13">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?is)^(?=.*(Uninstall-WindowsFeature|Uninstall-Feature))(?=.*Windows-Defender)</field>
+    <options>no_full_log</options>
+    <description>PowerShell script uninstalls Microsoft Defender</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203222" level="13">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\reg\.exe$</field>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\SYSTEM\\+CurrentControlSet\\+Control\\+WMI\\+Autologger\\+Defender(Api|Audit)Logger\\+Start$</field>
+    <field name="win.eventdata.details" type="pcre2">(?i)^DWORD \(0x00000000\)$</field>
+    <options>no_full_log</options>
+    <description>Defender's event tracing switched off: $(win.eventdata.targetObject)</description>
+    <mitre><id>T1562.006</id></mitre>
+  </rule>
+  <rule id="203223" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(wermgr|WerFault)\.exe$</field>
+    <field name="win.eventdata.parentImage" type="pcre2" negate="yes">(?i)^[a-z]:\\+Windows\\+(System32|SysWOW64|WinSxS)\\+|HARDDISKVOLUME\d+\\+Windows\\+(System32|SysWOW64|WinSxS)\\+</field>
+    <options>no_full_log</options>
+    <description>Fake Windows Error Reporting program $(win.eventdata.parentImage) started $(win.eventdata.image)</description>
+    <mitre><id>T1036.005</id></mitre>
+  </rule>
+  <rule id="203224" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(wermgr|WerFault)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)^[a-z]:\\+Windows\\+(System32|SysWOW64|WinSxS)\\+</field>
+    <options>no_full_log</options>
+    <description>Windows Error Reporting program running outside Windows' folder: $(win.eventdata.image)</description>
+    <mitre><id>T1036.005</id></mitre>
+  </rule>
+  <rule id="203225" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)printerbug\.py</field>
+    <field name="win.eventdata.commandLine" type="pcre2">@</field>
+    <options>no_full_log</options>
+    <description>PrinterBug run to force a server to authenticate (coercion)</description>
+    <mitre><id>T1187</id></mitre>
+  </rule>
+  <rule id="203226" level="12">
+    <if_sid>61615, 92300, 112169</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\Software\\+Policies\\+Microsoft\\+Windows\\+WindowsAI\\+DisableAIDataAnalysis$</field>
+    <field name="win.eventdata.details" type="pcre2" negate="yes">(?i)^DWORD \(0x00000001\)$</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)(^|\\)(SYSTEM|SYST[EÈ]ME|SISTEMA)$|AUTORITE NT|NT AUTHORITY\\+(SYSTEM|NETWORK SERVICE|LOCAL SERVICE)</field>
+    <options>no_full_log</options>
+    <description>Windows Recall screen capture allowed by $(win.eventdata.image)</description>
+    <mitre><id>T1113</id></mitre>
+  </rule>
+  <rule id="203227" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\devcon\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.* disable )(?=.*(15AD\x26(amp;)?DEV_0740|VMWVMCIHOSTDEV))</field>
+    <options>no_full_log</options>
+    <description>VMware VMCI device disabled with devcon</description>
+    <mitre><id>T1562.001</id><id>T1497</id></mitre>
+  </rule>
+  <rule id="203228" level="14">
+    <if_sid>61617</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(WinRAR|Rar)\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">:[^\\]*\.\.\\+|\\+\.\.\\+</field>
+    <options>no_full_log</options>
+    <description>WinRAR wrote a hidden stream with a path outside the folder (CVE-2025-8088)</description>
+    <mitre><id>T1203</id><id>T1564.004</id></mitre>
+  </rule>
+  <rule id="203229" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(AnyDesk|ScreenConnect[^\\]*|AteraAgent|dwagent|meshagent[^\\]*|rustdesk|Supremo|Syncro[^\\]*|TacticalRMM|rmm-agent|TeamViewer[^\\]*|Splashtop[^\\]*|SRManager|SRAgent|SRServer|client32|Action1_Agent|pdq-connect-agent|QuickAssist|UltraViewer[^\\]*|ZohoAssist[^\\]*|Getscreen[^\\]*|NinjaRMMAgent|Pulseway[^\\]*|LTSvc|RemotePC[^\\]*|rutserv|rfusclient|SimpleHelp[^\\]*|level)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*\breg(\.exe)?\b)(?=.*(DisableAntiSpyware|DisableRealtimeMonitoring|DisableRealtimeProtection))|^(?=.*vssadmin)(?=.*delete)(?=.*shadows)|^(?=.*bcdedit)(?=.*recoveryenabled)(?=.*\bno\b)|^(?=.*wmic)(?=.*shadowcopy)(?=.*delete)</field>
+    <options>no_full_log</options>
+    <description>Remote access tool $(win.eventdata.parentImage) deletes backups or switches off Defender: ransomware preparation</description>
+    <mitre><id>T1490</id><id>T1562.001</id><id>T1219</id></mitre>
+  </rule>
+  <rule id="203230" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(cmd|powershell|pwsh)\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)^(?=.*\breg(\.exe)?\b)(?=.*(DisableAntiSpyware|DisableRealtimeMonitoring|DisableRealtimeProtection))|^(?=.*vssadmin)(?=.*delete)(?=.*shadows)|^(?=.*bcdedit)(?=.*recoveryenabled)(?=.*\bno\b)|^(?=.*wmic)(?=.*shadowcopy)(?=.*delete)</field>
+    <options>no_full_log</options>
+    <description>Shell started by a command that deletes backups or switches off Defender: ransomware preparation</description>
+    <mitre><id>T1490</id><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203231" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(cmd|powershell|pwsh|powershell_ise)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)shell32\.dll[ ,]+(Control_RunDLL|ShellExec_RunDLL|#44)</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)(^|\\)(SYSTEM|SYST[EÈ]ME|SISTEMA)$|AUTORITE NT|NT AUTHORITY\\+(SYSTEM|NETWORK SERVICE|LOCAL SERVICE)</field>
+    <options>no_full_log</options>
+    <description>Shell uses rundll32 shell32.dll to start a program: proxy execution</description>
+    <mitre><id>T1218.011</id></mitre>
+  </rule>
+  <rule id="203232" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\explorer\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|bash|sh|wscript|cscript)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">\s{20,}</field>
+    <options>no_full_log</options>
+    <description>Command padded with many spaces started from Explorer: shortcut (LNK) hiding its command</description>
+    <mitre><id>T1027</id><id>T1204.002</id></mitre>
+  </rule>
+  <rule id="203233" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\EQNEDT32\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cscript|powershell|pwsh|wscript|cmd|rundll32|regsvr32|mshta|certutil|bitsadmin)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Office Equation Editor started $(win.eventdata.image): exploit (CVE-2017-11882)</description>
+    <mitre><id>T1203</id></mitre>
+  </rule>
+  <rule id="203234" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)SharePoint</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|quser|ipconfig|whoami|net|tasklist|taskkill|reg|netstat|systeminfo|hostname|query|arp|route|ping|curl)\.exe$</field>
+    <options>no_full_log</options>
+    <description>SharePoint web server started $(win.eventdata.image): exploitation (ToolShell)</description>
+    <mitre><id>T1190</id><id>T1505.003</id></mitre>
+  </rule>
+  <rule id="203235" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(cmd|powershell|pwsh|powershell_ise)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(pcwutl|zipfldr)\.dll[ ,]+(launchapplication|routethecall)</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)(^|\\)(SYSTEM|SYST[EÈ]ME|SISTEMA)$|AUTORITE NT|NT AUTHORITY\\+(SYSTEM|NETWORK SERVICE|LOCAL SERVICE)</field>
+    <options>no_full_log</options>
+    <description>Shell uses rundll32 with pcwutl or zipfldr to start a program: proxy execution</description>
+    <mitre><id>T1218.011</id></mitre>
+  </rule>
+  <rule id="203236" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\reg\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*/f)(?=.*--headless)</field>
+    <options>no_full_log</options>
+    <description>Registry value set to start a headless browser: hidden browser persistence</description>
+    <mitre><id>T1547.001</id><id>T1185</id></mitre>
+  </rule>
+  <rule id="203237" level="14">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)Software\\+Microsoft\\+Windows\\+CurrentVersion\\+Run\\+PDFEditorUpdater$</field>
+    <options>no_full_log</options>
+    <description>PDF Editor malware set to start at logon</description>
+    <mitre><id>T1547.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+  <rule id="203238" level="14">
+    <if_sid>61615, 92300</if_sid>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)Software\\+Microsoft\\+Windows\\+CurrentVersion\\+Run\\+</field>
+    <field name="win.eventdata.details" type="pcre2">1DDC0100000000000000000000000002000000|--cm=</field>
+    <options>no_full_log</options>
+    <description>PDF Editor malware set to start at logon: $(win.eventdata.targetObject)</description>
+    <mitre><id>T1547.001</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+  <rule id="203239" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.* --mode Unattended)(?=.*(@proton\.me|@protonmail\.com|@protonmail\.ch|@pm\.me|@tutanota\.com|@tuta\.io|@onionmail\.org|@cock\.li|@keemail\.me|@countermail\.com|@mailfence\.com|@disroot\.org|@riseup\.net|@elude\.in|@dnmx\.org|--host\s+https?://\d{1,3}(\.\d{1,3}){3}))</field>
+    <options>no_full_log</options>
+    <description>Remote access tool installed silently for an anonymous mailbox or a bare IP address</description>
+    <mitre><id>T1219</id></mitre>
+  </rule>
+  <rule id="203240" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\svchost\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)davsetcookie</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(^|[^\d.])(?!10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|127\.|0\.|255\.)(\d{1,3}\.){3}\d{1,3}(?![\d.]).*\.(wav|msg|ico)\\*\"?\s*$|^(?=.*http)(?=.*(verification\.goog|\.top/|\.icu/|\.shop/|\.fun/|\.xyz/))</field>
+    <field name="win.eventdata.integrityLevel" type="pcre2" negate="yes">(?i)^System$</field>
+    <options>no_full_log</options>
+    <description>WebDAV client fetched a file from a suspicious server: possible WebDAV exploit (CVE-2025-33053)</description>
+    <mitre><id>T1218.011</id><id>T1105</id></mitre>
+  </rule>
+  <rule id="203241" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(cmd|powershell|pwsh|powershell_ise)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\rundll32\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)rundll32(\.exe)?(\\*\"|\s)+[a-z0-9_-]+\.(?!dll\b)[a-z0-9]+</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i) (inetcpl|sysdm|inetcol|imdisk)\.cpl</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)(^|\\)(SYSTEM|SYST[EÈ]ME|SISTEMA)$|AUTORITE NT|NT AUTHORITY\\+(SYSTEM|NETWORK SERVICE|LOCAL SERVICE)</field>
+    <options>no_full_log</options>
+    <description>Shell uses rundll32 to load a file that is not a DLL: proxy execution</description>
+    <mitre><id>T1218.011</id><id>T1036.008</id></mitre>
+  </rule>
+  <rule id="203242" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)RV-?Tool</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(csc|whoami)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Fake RVTools started $(win.eventdata.image): trojanised download</description>
+    <mitre><id>T1195.002</id><id>T1036.005</id></mitre>
+  </rule>
+  <rule id="203243" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(dllhost|svchost)\.exe$</field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\+AppData\\+(Roaming|Local)\\+</field>
+    <field name="win.eventdata.parentImage" type="pcre2" negate="yes">(?i)\\+AppData\\+Local\\+Microsoft\\+(OneDrive|EdgeUpdate)\\+</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i)Processid:\{</field>
+    <options>no_full_log</options>
+    <description>Program in AppData started $(win.eventdata.image): hollowing a Windows process</description>
+    <mitre><id>T1055.012</id><id>T1036.005</id></mitre>
+  </rule>
+  <rule id="203244" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(schtasks|powershell)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)/create|New-ScheduledTask</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\b(sekurlsa|mimikatz|lsass|sam|security|logonpasswords|dcsync|hashdump|kerberos|vault|dpapi|credential|creddump|gsecdump|wdigest|tspkg|ssp|netntlm|ntlm|logonpassword|cleartext|cachedump|enumcred|lsa|pth|pass-the-hash|aikatz|nanodump|procdump|secretsdump|lsadump|minidump|dumpcred|ntds|ntdsutil|system\.bak|%SYSTEMROOT%\\+ntds|Invoke-Mimikatz|Invoke-NanoDump|Invoke-CredentialPhisher|SharpDump|SharpSecDump|Rubeus|Tokenvator|Out-Minidump|Invoke-TokenManipulation|Find-Password|DecryptPassword|LaZagne|ADRecon)\b</field>
+    <field name="win.eventdata.commandLine" type="pcre2">>|\x26gt;</field>
+    <options>no_full_log</options>
+    <description>Scheduled task created to dump credentials to a file</description>
+    <mitre><id>T1053.005</id><id>T1003</id></mitre>
+  </rule>
+  <rule id="203245" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\vssadmin\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*create)(?=.*shadow)(?=.*(/|\b)for\s*(=|:|\s)\s*c:)</field>
+    <field name="win.eventdata.parentImage" type="pcre2" negate="yes">(?i)\\(svchost|taskeng|iperius|wbengine)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Shadow copy of C: created by $(win.eventdata.parentImage): copying locked files such as the AD database</description>
+    <mitre><id>T1003.003</id><id>T1006</id></mitre>
+  </rule>
+  <rule id="203246" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)SyncAppvPublishingServer(\.vbs|\.exe)?.*(n;|;.+)</field>
+    <options>no_full_log</options>
+    <description>SyncAppvPublishingServer used to run PowerShell: proxy execution</description>
+    <mitre><id>T1216.002</id></mitre>
+  </rule>
+  <rule id="203247" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\schtasks\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*/create)(?=.*/ru\s+\\*\"?(nt authority\\+)?system)(?=.*/tr)(?=.*((wevtutil.*( cl | clear-log ))|clear-eventlog|[a-z]\^[a-z]{1,3}\^[a-z]))</field>
+    <options>no_full_log</options>
+    <description>Scheduled task created as SYSTEM to clear event logs or run a hidden command</description>
+    <mitre><id>T1053.005</id><id>T1070.001</id></mitre>
+  </rule>
+  <rule id="203248" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\node\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)appdata.*[a-z0-9]{8}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-([a-z0-9]{12}|[a-z0-9]{14})\.js(?!\w)</field>
+    <options>no_full_log</options>
+    <description>Node.js runs a randomly named script from AppData: JavaScript malware</description>
+    <mitre><id>T1059.007</id></mitre>
+  </rule>
+  <rule id="203249" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.company" type="pcre2">(?i)Kaspersky</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)-dcsvc</field>
+    <options>no_full_log</options>
+    <description>Kaspersky program run with -dcsvc: signed security tool abused</description>
+    <mitre><id>T1218</id><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="203250" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i) -BXor |\.GetMethods\(\)\[306\]</field>
+    <field name="win.eventdata.integrityLevel" type="pcre2" negate="yes">(?i)^System$</field>
+    <options>no_full_log</options>
+    <description>XOR or reflection trick in a command by $(win.eventdata.image): obfuscated code</description>
+    <mitre><id>T1027</id><id>T1620</id></mitre>
+  </rule>
+  <rule id="203251" level="13">
+    <if_sid>91801, 91802, 91807, 91812</if_sid>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">\.GetMethods\(\)\[306\]</field>
+    <options>no_full_log</options>
+    <description>PowerShell script calls a hidden .NET method by number (GetMethods()[306]): obfuscated code</description>
+    <mitre><id>T1027</id><id>T1620</id></mitre>
+  </rule>
+  <rule id="203252" level="13">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\(mpclient|mpsvc)\.dll$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2" negate="yes">(?i)\\+(Windows Defender|Microsoft Security Client)\\+|^[a-z]:\\+(\$windows\.~bt\\+newos\\+)?(programdata\\+microsoft\\+windows defender\\+platform\\+|windows\\+(winsxs|temp|systemtemp|serviceprofiles)\\+)|_31bf3856ad364e35_</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\\(DebugDiag\.Analysis|MsMpEng|MpSigStub|TiWorker|TrustedInstaller|msiexec)\.exe$</field>
+    <options>no_full_log</options>
+    <description>Defender DLL $(win.eventdata.targetFilename) written outside Defender's folders: DLL side-loading</description>
+    <mitre><id>T1574.002</id></mitre>
+  </rule>
+  <!-- The detection is an unsigned program started by a remote access tool; Sysmon 1 has no
+       signed status, so check the signer of the program started. -->
+  <rule id="203253" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(AnyDesk|ScreenConnect[^\\]*|AteraAgent|dwagent|meshagent[^\\]*|rustdesk|Supremo|Syncro[^\\]*|TacticalRMM|rmm-agent|TeamViewer[^\\]*|Splashtop[^\\]*|SRManager|SRAgent|SRServer|client32|Action1_Agent|pdq-connect-agent|QuickAssist|UltraViewer[^\\]*|ZohoAssist[^\\]*|Getscreen[^\\]*|NinjaRMMAgent|Pulseway[^\\]*|LTSvc|RemotePC[^\\]*|rutserv|rfusclient|SimpleHelp[^\\]*|level)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)^[a-z]:\\+(Users|ProgramData|Windows\\+Temp|PerfLogs)\\+</field>
+    <field name="win.eventdata.image" type="pcre2" negate="yes">(?i)\.tmp$|Setup|Install|\\+AppData\\+Local\\+Programs\\+zoho-assist|\\+ProgramData\\+JWrapper-|\\+TeamViewer\\+TeamViewer\.exe|AnyDesk|UltraViewer|\\+Windows\\+SystemTemp\\+ScreenConnect\\+|\\+ProgramData\\+Microsoft\\+Windows Defender\\+</field>
+    <options>no_full_log</options>
+    <description>Remote access tool $(win.eventdata.parentImage) started a program from a user folder (check whether it is signed): $(win.eventdata.image)</description>
+    <mitre><id>T1219</id><id>T1204.002</id></mitre>
+  </rule>
+  <rule id="203254" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\svchost\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)-k netsvcs(\s+-p)?(\s+-s Schedule|\s*$)</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(Users|ProgramData|PerfLogs|Windows\\+Temp)\\+</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(\\*\"[^\"]+\\*\"|[^\"]*?\.exe|[^\"\s]+)\s+(\\*\"[^\"/-][^\"]*\.(bin|dat|tmp|db|jpg|png)\\*\"|[^\"\s/-][^\"\s]*\.(bin|dat|tmp|db|jpg|png))\s*$</field>
+    <options>no_full_log</options>
+    <description>Scheduled task runs a program from a user folder with a data file: loader decrypting a payload</description>
+    <mitre><id>T1053.005</id><id>T1027</id></mitre>
+  </rule>
+  <rule id="203255" level="14">
+    <if_sid>61608</if_sid>
+    <field name="win.eventdata.imageLoaded" type="pcre2">(?i)\\ydark(drv)?\.sys$</field>
+    <field name="win.eventdata.signed" type="pcre2" negate="yes">(?i)^true$</field>
+    <options>no_full_log</options>
+    <description>YDArk kernel driver loaded: rootkit used to kill security software</description>
+    <mitre><id>T1014</id><id>T1562.001</id></mitre>
+  </rule>
+
+</group>

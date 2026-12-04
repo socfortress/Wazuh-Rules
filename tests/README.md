@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, Sysmon Event 29)
+# Rule tests (202000-202799, 203000-203399, Sysmon Event 29)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -14,6 +14,8 @@ manager.
 | `Microsoft Entra ID/202600-entra_id_risk.xml` | 202600-202604 |
 | `Claude Desktop/202700-claude_desktop.xml` | 202700-202717 |
 | `Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml` | 128101-128114 (and their parent, 109212) |
+| `Endpoint Threats/203000-endpoint_threats_windows.xml` | 203000-203255 |
+| `Endpoint Threats/203300-endpoint_threats_linux.xml` | 203300-203308 |
 
 ```sh
 bash tests/run_tests.sh                      # every phase
@@ -35,6 +37,10 @@ The `sysmon_eid29` phase also checks that an Event 29 whose RuleName these rules
 109212 at level 3.
 The `aws_denied_sweep` and `aws_dryrun_burst` phases check that the Agentic AI burst rules 210111 and 210110 still
 count refused calls to the APIs the AWS rules watch.
+The `endpoint_*` phases send each Endpoint Threats rule its Sysmon, Security, System, Application, PowerShell
+or auditd event. Some of those events are ones a stock level-0 rule or a SOCFortress exclusion takes first (reg.exe
+starts, DNS queries, curl writing a DLL), and they must still end on the Endpoint Threats rule. `tests/rule_parents.py`
+writes the parent lists that make that work (see the [Endpoint Threats README](../Endpoint%20Threats/README.md#rule-order)).
 Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 210110, 210111) count only
 that phase's events.
 
