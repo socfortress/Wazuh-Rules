@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests the 202000-202799 rules and the Sysmon Event 29 rules (109212, 128101-128114) in a throwaway local
-# wazuh-manager container. It touches no live manager.
+# Tests the 202000-202799 rules, the Endpoint Threats rules (203000-203399) and the Sysmon Event 29 rules (109212,
+# 128101-128114) in a throwaway local wazuh-manager container. It touches no live manager.
 #
 #   bash tests/run_tests.sh [--image IMAGE] [--keep] [--phase NAME ...]
 #
@@ -21,7 +21,7 @@ KEEP=0
 PHASES=()
 PYTHON="${PYTHON:-python3}"
 # The rules under test, for the analysisd -t and runtime-warning checks.
-RULES_RE='\b(202[0-7][0-9]{2}|109212|1281[0-9]{2})\b'
+RULES_RE='\b(202[0-7][0-9]{2}|203[0-3][0-9]{2}|109212|1281[0-9]{2})\b'
 
 while [ $# -gt 0 ]; do
   case "$1" in

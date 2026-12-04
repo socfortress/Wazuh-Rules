@@ -1,0 +1,113 @@
+<!--
+  Endpoint threats on Linux (203300-203399), from auditd process starts. Windows is in
+  203000-endpoint_threats_windows.xml.
+
+  Needs the SOCFortress auditd decoders and rules (Auditd folder, with the stock auditd decoders
+  and rules excluded) and an auditd rule that logs execve, for example
+      -a always,exit -F arch=b64 -S execve -k exec
+      -a always,exit -F arch=b32 -S execve -k exec
+  The agent reads /var/log/audit/audit.log one line at a time (log_format syslog), so each
+  record type arrives on its own: the arguments in the EXECVE record (200111), the executable
+  in the SYSCALL record (200110).
+
+  The EXECVE rules search the whole record. auditd writes an argument that holds a space, a
+  quote or a control character as hex, without quotes, so each string is matched as plain text
+  or as auditd's upper-case hex. The program is a0, the name it was started with.
+
+  Campaign rules (group endpoint_threats_campaign) match one campaign's names or strings and go
+  stale. Review them by 2027-06-01 and remove those whose campaign is over.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="linux,audit,endpoint_threats,">
+
+  <!-- Python running the base64 payload of the malicious LiteLLM package: the two base64
+       fragments, as plain text or hex. -->
+  <rule id="203300" level="14">
+    <if_sid>200111, 92600</if_sid>
+    <field name="audit.execve.a0" type="pcre2">(?i)(^|/)python[0-9.]*$</field>
+    <regex type="pcre2">(?s)^(?=.*(?:kI2NF9TQ1JJUFQgPSAi|6B49324E46395451314A4A5546516750534169))(?=.*(?:bW9kZWxzLmxpdGVsbG0uY2xvdWQ|6257396B5A57787A4C6D7870644756736247307559327876645751))</regex>
+    <description>Python runs the hidden payload of the malicious LiteLLM package (models.litellm.cloud)</description>
+    <mitre><id>T1195.002</id><id>T1059.006</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- trivy-action compromise: curl posting to the look-alike Aqua Security domain. auditd has
+       no parent command line or file hash, so the action's parent and its entrypoint.sh hash are
+       not checked. -->
+  <rule id="203301" level="14">
+    <if_sid>200111, 92600</if_sid>
+    <field name="audit.execve.a0" type="pcre2">(^|/)curl$</field>
+    <regex type="pcre2">(?s)^(?=.*(?:(?i:scan\.aquasecurtiy\.org)|7363616E2E6171756173656375727469792E6F7267))(?=.*(?:POST|504F5354))</regex>
+    <description>curl sends data to the fake Aqua Security server of the trivy-action compromise</description>
+    <mitre><id>T1195.002</id><id>T1041</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- Shai-Hulud worm (npm supply chain): the GitHub runner it registers, its git branch and
+       its loader scripts. -->
+  <rule id="203302" level="14">
+    <if_sid>200111, 92600</if_sid>
+    <regex type="pcre2">(?s)^(?=.*(?:(?i:--unattended)|2D2D756E617474656E646564))(?=.*(?:SHA1HULUD|5348413148554C5544))</regex>
+    <description>GitHub runner registered under the Shai-Hulud name by $(audit.execve.a0)</description>
+    <mitre><id>T1195.002</id><id>T1543</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <rule id="203303" level="14">
+    <if_sid>200111, 92600</if_sid>
+    <field name="audit.execve.a0" type="pcre2">(^|/)git$</field>
+    <regex type="pcre2">(?s)^(?=.*a\d+="checkout")(?=.*a\d+="-b"\s+a\d+="shai-hulud")</regex>
+    <description>git creates the shai-hulud branch (npm supply-chain worm)</description>
+    <mitre><id>T1195.002</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- Windows sees these files written (203104); auditd sees them run. -->
+  <rule id="203304" level="14">
+    <if_sid>200111, 92600</if_sid>
+    <field name="audit.execve.a0" type="pcre2">(^|/)(node|nodejs|bun)$</field>
+    <regex type="pcre2">a\d+="[^"]*(?:setup_bun|bun_environment)\.js"|73657475705F62756E2E6A73|62756E5F656E7669726F6E6D656E742E6A73</regex>
+    <description>Shai-Hulud loader script run by $(audit.execve.a0)</description>
+    <mitre><id>T1195.002</id><id>T1059.007</id></mitre>
+    <group>endpoint_threats_campaign,</group>
+  </rule>
+
+  <!-- A one-line Ruby reverse shell. The target address is not required: a hex argument hides
+       it as well. -->
+  <rule id="203305" level="13">
+    <if_sid>200111, 92600</if_sid>
+    <field name="audit.execve.a0" type="pcre2">(^|/)ruby[0-9.]*$</field>
+    <regex type="pcre2">(?s)^(?=.*(?:(?i:ocket)|6F636B6574))(?=.*(?:spawn\(|exec\(|popen\(|737061776E28|6578656328|706F70656E28))</regex>
+    <description>Ruby opens a socket and runs commands: reverse shell</description>
+    <mitre><id>T1059</id><id>T1071</id></mitre>
+  </rule>
+
+  <!-- Malware hiding as a PID or lock file under /run: the executable path in the SYSCALL record.
+       The record is searched, not audit.exe: the SOCFortress decoder cuts exe at its first dot. -->
+  <rule id="203306" level="14">
+    <if_sid>200110, 92600</if_sid>
+    <regex type="pcre2">\bexe="/(?:var/)?run/[^/"]+\.(?:pid|lock|reboot)"</regex>
+    <description>Program run from a PID or lock file name under /run: malware hiding as a runtime file</description>
+    <mitre><id>T1036.005</id><id>T1564</id></mitre>
+  </rule>
+
+  <!-- One tee writing the same content into several PHP files: a web shell planted. -->
+  <rule id="203307" level="13">
+    <if_sid>200111, 92600</if_sid>
+    <field name="audit.execve.a0" type="pcre2">(^|/)tee$</field>
+    <regex type="pcre2">(a\d+="[^"\s]+\.php"\s+){2,}a\d+="[^"\s]+\.php"</regex>
+    <description>tee writes the same content into several PHP files: web shell planted</description>
+    <mitre><id>T1505.003</id></mitre>
+  </rule>
+
+  <!-- Linux side of 203239: a remote access tool installed silently for an anonymous mailbox
+       or a bare IP address. -->
+  <rule id="203308" level="13">
+    <if_sid>200111, 92600</if_sid>
+    <regex type="pcre2">(?s)^(?=.*a\d+="--mode"\s+a\d+="Unattended")(?=.*(?:(?i)(?:@proton\.me|@protonmail\.com|@protonmail\.ch|@pm\.me|@tutanota\.com|@tuta\.io|@onionmail\.org|@cock\.li|@keemail\.me|@countermail\.com|@mailfence\.com|@disroot\.org|@riseup\.net|@elude\.in|@dnmx\.org)|a\d+="--host"\s+a\d+="https?://\d{1,3}(\.\d{1,3}){3}))</regex>
+    <description>Remote access tool installed silently for an anonymous mailbox or a bare IP address: $(audit.execve.a0)</description>
+    <mitre><id>T1219</id></mitre>
+  </rule>
+
+</group>
