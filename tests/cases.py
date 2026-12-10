@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399) and the Sysmon Event 29 rules
-(109212, 128101-128114), injected into a throwaway manager by run_tests.sh.
+"""Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
+(204000-204099) and the Sysmon Event 29 rules (109212, 128101-128114), injected into a throwaway manager by
+run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
 rule, and controls must stay on the stock or SOCFortress rule they ended on before. Events go through analysisd's
@@ -1074,6 +1075,139 @@ def endpoint_linux():
     ]
 
 
+# ---------------------------------------------------------------------------------------------------
+# NemesIIS, CVE-2026-142748 (204000-204099)
+# ---------------------------------------------------------------------------------------------------
+
+IIS_LOG = r"C:\inetpub\logs\LogFiles\W3SVC1\u_ex261209.log"
+FIREFOX_137 = "Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64;+rv:137.0)+Gecko/20100101+Firefox/137.0"
+# Indicator paths only: the traversal and the target page that the published detections match, without the exploit.
+WINSXS_PAGE = "/Windows/WinSxS/msil_aspnet_webadmin_b03f5f7f11d50a3a_4.0.15805.0_none_5c7a3e1f0b6d2a49/default.aspx"
+NEMESIIS_PATH = "/..." * 7 + WINSXS_PAGE
+FRAMEWORK_PATH = "/..." * 7 + "/Windows/Microsoft.NET/Framework64/v4.0.30319/ASP.NETWebAdminFiles/default.aspx"
+W3WP = r"C:\Windows\System32\inetsrv\w3wp.exe"
+W3WP_CMD = r'c:\windows\system32\inetsrv\w3wp.exe -ap "DefaultAppPool" -v "v4.0" -l "webengine4.dll" -a \\.\pipe\iisipm5c1f -t 20'
+POOL_USER = r"IIS APPPOOL\DefaultAppPool"
+WEB_USER = r"CONTOSO\svc-web"
+WHOAMI = r"C:\Windows\System32\whoami.exe"
+CURL = r"C:\Windows\System32\curl.exe"
+SCHTASKS = r"C:\Windows\System32\schtasks.exe"
+FRAMEWORK = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
+VBC_CMD = r'"%s\vbc.exe" /noconfig @"%s\Temporary ASP.NET Files\root\5e0c1a2b\7d3f4e5a\vqhm2xkd.cmdline"' % (FRAMEWORK, FRAMEWORK)
+CSC_CMD = r'"%s\csc.exe" /noconfig /fullpaths @"%s\Temporary ASP.NET Files\root\5e0c1a2b\7d3f4e5a\k1sx0r4n.cmdline"' % (FRAMEWORK, FRAMEWORK)
+ASPNET = {"providerName": "ASP.NET 4.0.30319.0", "providerGuid": "{00000000-0000-0000-0000-000000000000}", "version": "0",
+          "level": "3", "opcode": "0", "keywords": "0x80000000000000", "channel": "Application"}
+
+
+def iis(stem, status, query="-", ip="203.0.113.50", agent=FIREFOX_137):
+    """A line of IIS's default W3C log: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip
+    cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken."""
+    n = nxt()
+    return {"kind": "text", "location": IIS_LOG,
+            "event": "2026-12-09 09:%02d:%02d 10.0.5.80 GET %s %s 443 - %s %s - %d 0 0 %d"
+                     % (n // 60 % 60, n % 60, stem, query, ip, agent, status, 100 + n)}
+
+
+def w3wp_child(image, cmdline, ofn, user=POOL_USER, worker=999999):
+    return proc(image, cmdline, parent=W3WP, parent_cmd=W3WP_CMD, ofn=ofn, user=user, parentProcessGuid=guid(worker))
+
+
+def objaccess(process, obj):
+    """Security 4663 (File System auditing) for an application pool identity."""
+    return winevt(AUDIT_CHANNEL, 4663, 12800, {
+        "subjectUserSid": "S-1-5-82-3006700770-424185619-1745488364-794895919-4004696415",
+        "subjectUserName": "DefaultAppPool", "subjectDomainName": "IIS APPPOOL", "subjectLogonId": "0x1f2a3b",
+        "objectServer": "Security", "objectType": "File", "objectName": obj, "handleId": "0x1234",
+        "accessList": "%%4416", "accessMask": "0x1", "processId": "0x1004", "processName": process,
+        "resourceAttributes": "S:AI"}, computer="web01.contoso.local")
+
+
+def aspnet(eid, code, text, path, level="3"):
+    """An ASP.NET web event in the Application log. The rules read its rendered message."""
+    message = ("Event code: %s \r\nEvent message: %s \r\nEvent time: 12/9/2026 9:12:40 AM \r\n\r\n"
+               "Process information: \r\n    Process ID: 4100 \r\n    Process name: w3wp.exe \r\n"
+               "    Account name: IIS APPPOOL\\DefaultAppPool \r\n\r\nRequest information: \r\n"
+               "    Request URL: https://web01.contoso.local:443%s \r\n    Request path: %s \r\n"
+               "    User host address: 203.0.113.50 \r\n" % (code, text, path, path))
+    return with_message(winevt(dict(ASPNET, level=level), eid, 3, {"data": code}, computer="web01.contoso.local"),
+                        message)
+
+
+def viewstate_failure():
+    return aspnet(1316, "4009", "Viewstate verification failed. Reason: Viewstate was invalid.", "/Login.aspx", level="4")
+
+
+def nemesiis_iis():
+    return [
+        ("NemesIIS request answered 404", iis(NEMESIIS_PATH, 404), "204000", 12),
+        ("NemesIIS request answered 200", iis(NEMESIIS_PATH, 200), "204001", 14),
+        ("NemesIIS request answered 500", iis(NEMESIIS_PATH, 500), "204001", 14),
+        ("request for ASP.NETWebAdminFiles in the Framework folder", iis(FRAMEWORK_PATH, 404), "204000", 12),
+        ("triple-dot traversal to another file", iis("/..." * 4 + "/Windows/System32/inetsrv/config/applicationHost.config", 404), "204002", 12),
+        ("encoded triple-dot traversal", iis("/%2e%2e%2e" * 3 + "/Windows/win.ini", 404), "204002", 12),
+        ("near miss: an ordinary page", iis("/Default.aspx", 200), "not 2040", None),
+        ("near miss: WinSxS in a search query", iis("/search.aspx", 200, query="q=winsxs+cleanup"), "not 2040", None),
+        ("control: two-dot traversal stays on the stock rule", iis("/scripts/../../Windows/win.ini", 404), "31104", 6),
+    ]
+
+
+def nemesiis_host():
+    tdgate = r"C:\ProgramData\netsvc\nm-helper.exe"
+    startup = r"C:\Users\alice\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"
+    edge = r"C:\Program Files (x86)\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe"
+    return [
+        ("IIS worker starts whoami", w3wp_child(WHOAMI, "whoami", "whoami.exe"), "204012", 13),
+        ("IIS worker starts cmd", w3wp_child(CMD, r"cmd.exe /c dir C:\inetpub\wwwroot", "Cmd.Exe"), "204013", 12),
+        ("near miss: IIS worker compiles a C# page", w3wp_child(FRAMEWORK + r"\csc.exe", CSC_CMD, "csc.exe"), "not 2040", None),
+        ("control: WSUS pool's whoami stays on 203017", proc(WHOAMI, "whoami", parent=W3WP, parent_cmd=r'c:\windows\system32\inetsrv\w3wp.exe -ap "WsusPool" -v "v4.0"', ofn="whoami.exe"), "203017", 14),
+        ("application pool's shell runs whoami", proc(WHOAMI, "whoami /all", parent=CMD, parent_cmd="cmd.exe /c whoami /all", user=POOL_USER, ofn="whoami.exe"), "204014", 13),
+        ("near miss: a user runs whoami", proc(WHOAMI, "whoami", parent=CMD, ofn="whoami.exe"), "not 2040", None),
+        ("application pool asks Azure IMDS for a token", proc(PS, "powershell -c Invoke-RestMethod -Headers @{Metadata='true'} 'http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://management.azure.com/'", parent=CMD, user=POOL_USER, ofn="PowerShell.EXE"), "204015", 14),
+        ("IIS worker's curl asks AWS IMDS for credentials", w3wp_child(CURL, "curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/", "curl.exe", user=WEB_USER), "204016", 14),
+        ("IIS worker's cmd searches configs for machineKey", w3wp_child(CMD, r'cmd.exe /c findstr /s /i "machineKey" C:\inetpub\wwwroot\*.config', "Cmd.Exe", user=WEB_USER), "204017", 14),
+        ("application pool reads AutoGenKeys with reg.exe", proc(REG, r'reg query "HKLM\SOFTWARE\Microsoft\ASP.NET\4.0.30319.0\AutoGenKeys"', parent=CMD, user=POOL_USER, ofn="reg.exe"), "204018", 14),
+        ("administrator decrypts the machineKey section", proc(FRAMEWORK + r"\aspnet_regiis.exe", r'aspnet_regiis.exe -pdf "system.web/machineKey" C:\inetpub\wwwroot', parent=CMD, ofn="aspnet_regiis.exe"), "204019", 12),
+        ("winsvc.exe started by a task", proc(r"C:\ProgramData\winsvc.exe", r"C:\ProgramData\winsvc.exe", parent=SVCHOST, parent_cmd=SCHEDULE), "204020", 14),
+        ("miner started as svchost.exe in Windows\\Temp", proc(r"C:\Windows\Temp\svchost.exe", r"C:\Windows\Temp\svchost.exe --bypass", parent=CMD, user=POOL_USER), "204020", 14),
+        ("Defender exclusion for the netsvc folder", proc(PS, r"powershell -c Add-MpPreference -ExclusionPath C:\ProgramData\netsvc", parent=CMD, ofn="PowerShell.EXE"), "204020", 14),
+        ("schtasks creates WinWatchdog for winsvc.exe", proc(SCHTASKS, r"schtasks /create /tn WinWatchdog /tr C:\ProgramData\winsvc.exe /sc minute /mo 5 /ru SYSTEM /f", parent=CMD, ofn="schtasks.exe"), "204021", 14),
+        ("schtasks creates a fake Edge update task", proc(SCHTASKS, r'schtasks /create /tn MicrosoftEdgeUpdateTask3f9c /tr "cmd /c start /min C:\Users\Public\x.cmd" /sc onlogon /f', parent=CMD, ofn="schtasks.exe"), "204021", 14),
+        ("near miss: Edge's own update task", proc(SCHTASKS, r'schtasks /create /tn MicrosoftEdgeUpdateTaskMachineCore /tr "\"%s\" /c" /sc daily /f' % edge, parent=CMD, ofn="schtasks.exe"), "not 2040", None),
+        ("_vti_ web shell in aspnet_client", filecreate(W3WP, r"C:\inetpub\wwwroot\aspnet_client\system_web\_vti_3fa2c1.aspx"), "204030", 14),
+        ("w<8 hex>.aspx in the web root", filecreate(W3WP, r"C:\inetpub\wwwroot\w5e8a01bc.aspx"), "204030", 14),
+        ("IIS worker writes a page", filecreate(W3WP, r"C:\inetpub\wwwroot\App_Start\help.aspx"), "204031", 12),
+        ("near miss: IIS worker writes a compile command file", filecreate(W3WP, FRAMEWORK + r"\Temporary ASP.NET Files\root\5e0c1a2b\7d3f4e5a\vqhm2xkd.cmdline"), "not 2040", None),
+        ("near miss: IIS worker writes its log", filecreate(W3WP, r"C:\inetpub\wwwroot\App_Data\logs\app.log"), "not 2040", None),
+        ("cmd writes a page into the web root", filecreate(CMD, r"C:\inetpub\wwwroot\upload.aspx"), "204032", 12),
+        ("IIS worker drops a program into Windows\\Temp", filecreate(W3WP, r"C:\Windows\Temp\svc.exe"), "204033", 12),
+        ("winsvc.exe written to ProgramData", filecreate(PS, r"C:\ProgramData\winsvc.exe"), "204034", 14),
+        ("MicrosoftEdgeUpdate.cmd in a Startup folder", filecreate(CMD, startup + r"\MicrosoftEdgeUpdate.cmd"), "204034", 14),
+        ("TDGate pool lookup", dnsq(tdgate, "td-pool-01.f1push-eino.workers.dev"), "204040", 14),
+        ("IIS worker opens the WinSxS administration page (4663)", objaccess(W3WP, r"C:\Windows" + WINSXS_PAGE.replace("/Windows", "").replace("/", "\\")), "204050", 13),
+        ("near miss: IIS worker opens its own page (4663)", objaccess(W3WP, r"C:\inetpub\wwwroot\default.aspx"), "not 2040", None),
+        ("task runs winsvc.exe (4698)", task_created(r"\WinUpdate", exec_action(r"C:\ProgramData\winsvc.exe")), "204051", 14),
+        ("fake Edge update task (4698)", task_created(r"\MicrosoftEdgeUpdateTask3f9c", exec_action(CMD, r"/c start /min C:\Users\Public\x.cmd")), "204052", 14),
+        ("near miss: Edge's own update task (4698)", task_created(r"\MicrosoftEdgeUpdateTaskMachineCore{0B2C3F2E-1A2B-4C5D-8E9F-0A1B2C3D4E5F}", exec_action(edge, "/c")), "not 2040", None),
+        ("ASP.NET 1309 for a NemesIIS request", aspnet(1309, "3005", "An unhandled exception has occurred.", NEMESIIS_PATH), "204055", 12),
+        ("near miss: ASP.NET 1309 for a missing page", aspnet(1309, "3005", "An unhandled exception has occurred.", "/old/page.aspx"), "not 2040", None),
+        ("ASP.NET ViewState verification failed", viewstate_failure(), "204056", 10),
+    ]
+
+
+def nemesiis_sequence():
+    """Order matters here: 204011 needs the compile before the shell, and 204057 counts 204056. after() makes sure
+    analysisd has matched the earlier events before it sees the one that looks back at them."""
+    vbc = FRAMEWORK + r"\vbc.exe"
+    burst = [("ViewState failure %d of 5" % i, viewstate_failure(), "204056", 10) for i in range(1, 5)]
+    return [
+        ("IIS worker compiles VB.NET code", w3wp_child(vbc, VBC_CMD, "vbc.exe", worker=700001), "204010", 10),
+        ("the same worker then starts cmd", after(w3wp_child(CMD, "cmd.exe /c whoami", "Cmd.Exe", worker=700001)), "204011", 14),
+        ("near miss: another worker starts cmd", w3wp_child(CMD, r"cmd.exe /c dir C:\inetpub", "Cmd.Exe", worker=700002), "204013", 12),
+    ] + burst + [
+        ("ViewState failure 5 of 5", after(viewstate_failure()), "204057", 12),
+    ]
+
+
 def phases():
     aws_main, aws_burst, aws_sweep, aws_dryrun = aws()
     gh_main, gh_clones = github()
@@ -1096,6 +1230,9 @@ def phases():
         ("endpoint_windows_logs", endpoint_windows_logs()),
         ("endpoint_approximations", endpoint_approximations()),
         ("endpoint_linux", endpoint_linux()),
+        ("nemesiis_iis", nemesiis_iis()),
+        ("nemesiis_host", nemesiis_host()),
+        ("nemesiis_sequence", nemesiis_sequence()),
     ]
 
 
@@ -1103,13 +1240,27 @@ def phases():
 # Runner
 # ---------------------------------------------------------------------------------------------------
 
+def after(step):
+    """Mark a step that must reach analysisd only after every earlier step of its phase has been matched."""
+    return dict(step, after=True)
+
+
 def inject(container, steps):
+    """inject.py sends a batch 2 ms apart, and analysisd matches rules on several threads, so two events of one batch
+    can be matched in either order. A step marked by after() starts a new batch, sent once inject.py has read every
+    earlier verdict from archives.json: by then analysisd has stored those events for the if_matched_sid rules."""
+    batches = []
+    for step in steps:
+        step = dict(step)
+        if step.pop("after", False) or not batches or len(batches[-1]) == 400:
+            batches.append([])
+        batches[-1].append(step)
     results = {}
     with tempfile.TemporaryDirectory() as td:
-        for start in range(0, len(steps), 400):
+        for batch in batches:
             p = os.path.join(td, "steps.json")
             with open(p, "w") as fh:
-                json.dump({"steps": steps[start:start + 400]}, fh)
+                json.dump({"steps": batch}, fh)
             subprocess.run(["docker", "cp", p, "%s:/tmp/rules_steps.json" % container], check=True)
             subprocess.run(["docker", "cp", str(INJECT), "%s:/tmp/rules_inject.py" % container], check=True)
             out = subprocess.run(["docker", "exec", container, PY, "-I", "/tmp/rules_inject.py", "/tmp/rules_steps.json"],
@@ -1131,7 +1282,8 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "GCP/202400-gcp_audit_scc.xml", "Office 365/202500-office365_bec.xml",
               "Microsoft Entra ID/202600-entra_id_risk.xml", "Claude Desktop/202700-claude_desktop.xml",
               "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml",
-              "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml"]
+              "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",
+              "Microsoft IIS/204000-iis_nemesiis.xml"]
 
 
 def rule_ids():
@@ -1154,7 +1306,7 @@ def verdict(want, level, r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="202000-202799 and Sysmon Event 29 rule tests (run by run_tests.sh)")
+    ap = argparse.ArgumentParser(description="202000-204099 and Sysmon Event 29 rule tests (run by run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")

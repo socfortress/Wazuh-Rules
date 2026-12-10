@@ -1,0 +1,364 @@
+<!--
+  NemesIIS (CVE-2026-142748) on Microsoft IIS (204000-204099): the pre-authentication remote code
+  execution in ASP.NET on the .NET Framework that Microsoft fixed on 2026-12-08 and attackers have
+  exploited since 2026-12-09, and what they did on the servers afterwards.
+
+  A single GET request whose path climbs out of the web root with "/.../" segments into the
+  ASP.NET administration pages in the Windows folder (WinSxS) makes the server compile and run
+  VB.NET code as the application pool. Attackers then ran discovery commands, wrote web shells,
+  read the ASP.NET machine keys (which keep working after the patch until they are rotated), asked
+  the cloud metadata service for credentials, and installed miners and remote access tools.
+
+  Levels: 14 exploitation or a named campaign; 13 strong attack behaviour; 12 attack behaviour an
+  administrator or an application may also show; below 12, context or a match that needs a check
+  by the analyst (each rule says which).
+
+  What each part needs (README.md has the details and a Sysmon configuration snippet):
+    204000-204009  IIS access log (W3C or NCSA format) collected by the agent. Wazuh's stock
+                   web-log decoders read it; these rules match the whole request line.
+    204010-204029  Sysmon process creation (1).
+    204030-204039  Sysmon file creation (11).
+    204040-204049  Sysmon DNS query (22).
+    204050-204069  Windows logs: Security 4663 (File System auditing, a SACL on the ASP.NET
+                   administration pages, and 4663 let through the agent's Security query),
+                   Security 4698 (Other Object Access Events), and the ASP.NET events in the
+                   Application log.
+
+  A Sysmon process creation event names the program started and its parent, not the
+  grandparent. Programs started by a web shell or by the exploit's code run as the application
+  pool's identity (IIS APPPOOL\<pool> by default), so some rules match that user instead.
+
+  Campaign rules (group nemesiis_campaign) match file, task and domain names seen in the
+  exploitation waves of December 2026. They go stale. Review them by 2027-06-01.
+
+  Precedence. Among the children of a rule, analysisd tries level-0 children first, then the
+  others from the highest level down, and stops at the first that matches. Each rule hangs on its
+  stock parent and on the rules below it that can take the same event first (31108 for web
+  requests answered 2xx or 3xx, 92025 for reg.exe starts, and others). tests/rule_parents.py
+  writes these lists: run it again after a Wazuh upgrade.
+
+  Event data paths arrive with doubled backslashes and quotes as \"; \\+ matches one or two
+  backslashes.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+
+<!-- ===== IIS access log ===== -->
+<group name="web,accesslog,iis,nemesiis,">
+
+  <!-- The exploit's target: the ASP.NET Web Site Administration pages, reached from the web root
+       through the Windows folder (WinSxS, or the Framework folder's ASP.NETWebAdminFiles). No
+       legitimate request names them. IIS logs the decoded path; %2e and %2f cover logs that keep
+       it encoded. -->
+  <rule id="204000" level="12">
+    <if_sid>31100, 31108, 31511</if_sid>
+    <regex type="pcre2">(?i)(?:winsxs|microsoft(?:\.|%2e)net)\S*?(?:aspnet_webadmin|asp(?:\.|%2e)netwebadminfiles)</regex>
+    <description>IIS request for the ASP.NET administration pages in the Windows folder from $(srcip): NemesIIS exploit attempt (CVE-2026-142748)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+  <!-- A 404 is the usual answer from a server that is patched or not exposed. A 200 or a 500
+       means ASP.NET compiled the page, and the attacker's code may have run. -->
+  <rule id="204001" level="14">
+    <if_sid>204000</if_sid>
+    <id>^200$|^500$</id>
+    <description>IIS answered $(id) to a NemesIIS exploit request from $(srcip): the code may have run (CVE-2026-142748). Check the server's NemesIIS process and file alerts</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+  <!-- Three or more "/.../" segments: the legacy path handling trick NemesIIS uses to leave the web
+       root, aimed at another page. Browsers and applications do not send it. -->
+  <rule id="204002" level="12">
+    <if_sid>31100, 31108, 31511</if_sid>
+    <regex type="pcre2">(?i)(?:(?:/|\\|%2f|%5c)(?:\.|%2e){3,}(?=/|\\|%2f|%5c)){3}</regex>
+    <description>IIS request from $(srcip) climbs out of the web root with "/.../" segments: NemesIIS-style path traversal (CVE-2026-142748)</description>
+    <mitre><id>T1190</id><id>T1083</id></mitre>
+  </rule>
+
+</group>
+
+<!-- ===== Process creation (Sysmon 1) ===== -->
+<group name="windows,sysmon,nemesiis,">
+
+  <!-- The exploit makes ASP.NET compile the attacker's VB.NET code, which starts vbc.exe from the IIS
+       worker. A VB.NET site compiling a page does the same, so this is context: check the IIS log
+       for requests into the Windows folder (204000-204002). -->
+  <rule id="204010" level="10">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\vbc\.exe$</field>
+    <options>no_full_log</options>
+    <description>IIS worker started the VB.NET compiler: NemesIIS (CVE-2026-142748) runs its code this way, and VB.NET sites do when they compile a page. Check the IIS log for requests into the Windows folder</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+  <!-- The same IIS worker (parent process GUID) compiled VB.NET code (204010) in the last two
+       minutes and then started a shell or a discovery tool: the exploit's code running. frequency 2
+       counts the compile and this start. -->
+  <rule id="204011" level="14" frequency="2" timeframe="120">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <if_matched_sid>204010</if_matched_sid>
+    <same_field>win.eventdata.parentProcessGuid</same_field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|whoami|hostname|ipconfig|tasklist|netstat|net|net1|nltest|quser|query|qwinsta|systeminfo|route|arp|nslookup|certutil|mshta|bitsadmin|curl|rundll32|regsvr32|wscript|cscript|msbuild)\.exe$</field>
+    <options>no_full_log</options>
+    <description>IIS worker compiled VB.NET code and then started $(win.eventdata.image): NemesIIS exploitation (CVE-2026-142748)</description>
+    <mitre><id>T1190</id><id>T1059</id></mitre>
+  </rule>
+
+  <!-- Discovery tools are what NemesIIS operators ran first (whoami, hostname, ipconfig, tasklist,
+       netstat, net user, route print). An IIS worker has no reason to start them. -->
+  <rule id="204012" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(whoami|hostname|ipconfig|tasklist|netstat|net|net1|nltest|quser|query|qwinsta|systeminfo|route|arp|nslookup)\.exe$</field>
+    <options>no_full_log</options>
+    <description>IIS worker started $(win.eventdata.image): web shell or exploitation such as NemesIIS (CVE-2026-142748)</description>
+    <mitre><id>T1505.003</id><id>T1190</id><id>T1033</id></mitre>
+  </rule>
+
+  <!-- A shell or a system tool started by the IIS worker. Some applications run cmd on purpose
+       (report or PDF tools), so check what the command does. -->
+  <rule id="204013" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|certutil|mshta|bitsadmin|curl|rundll32|regsvr32|wscript|cscript|msbuild)\.exe$</field>
+    <options>no_full_log</options>
+    <description>IIS worker started $(win.eventdata.image): possible web shell or exploitation such as NemesIIS (CVE-2026-142748). Check the command</description>
+    <mitre><id>T1505.003</id><id>T1059</id></mitre>
+  </rule>
+
+  <!-- A discovery tool running as an application pool identity, started by a shell the IIS worker
+       started (the event does not name the grandparent). -->
+  <rule id="204014" level="13">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.user" type="pcre2">(?i)^IIS APPPOOL\\+</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(whoami|hostname|ipconfig|tasklist|netstat|net|net1|nltest|quser|query|qwinsta|systeminfo|route|arp|nslookup)\.exe$</field>
+    <options>no_full_log</options>
+    <description>$(win.eventdata.image) ran as IIS application pool $(win.eventdata.user): web shell or exploitation such as NemesIIS (CVE-2026-142748)</description>
+    <mitre><id>T1505.003</id><id>T1033</id></mitre>
+  </rule>
+
+  <!-- The cloud metadata service asked for credentials or tokens from the web server: AWS (IMDS and
+       IMDSv2 tokens), Azure managed identities, Google Cloud. -->
+  <rule id="204015" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.user" type="pcre2">(?i)^IIS APPPOOL\\+</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)169\.254\.169\.254|fd00:ec2::254|metadata\.google\.internal|/metadata/identity/oauth2/token|/latest/api/token|/latest/meta-data/iam</field>
+    <options>no_full_log</options>
+    <description>IIS application pool $(win.eventdata.user) asked the cloud metadata service for credentials: cloud credential theft after a web server compromise (NemesIIS)</description>
+    <mitre><id>T1552.005</id></mitre>
+  </rule>
+
+  <rule id="204016" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)169\.254\.169\.254|fd00:ec2::254|metadata\.google\.internal|/metadata/identity/oauth2/token|/latest/api/token|/latest/meta-data/iam</field>
+    <options>no_full_log</options>
+    <description>IIS worker started $(win.eventdata.image) to ask the cloud metadata service for credentials: cloud credential theft after a web server compromise (NemesIIS)</description>
+    <mitre><id>T1552.005</id></mitre>
+  </rule>
+
+  <!-- The ASP.NET machine key (in web.config or, auto-generated, in the registry under AutoGenKeys)
+       lets its holder forge ViewState and authentication cookies and run code again after the
+       patch, until the key is rotated. -->
+  <rule id="204017" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)machine_?key|autogenkey</field>
+    <options>no_full_log</options>
+    <description>IIS worker started $(win.eventdata.image) to read the ASP.NET machine keys: key theft after a web server compromise (NemesIIS). Rotate the keys</description>
+    <mitre><id>T1552.001</id><id>T1552.002</id></mitre>
+  </rule>
+
+  <rule id="204018" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.user" type="pcre2">(?i)^IIS APPPOOL\\+</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)machine_?key|autogenkey</field>
+    <options>no_full_log</options>
+    <description>IIS application pool $(win.eventdata.user) read the ASP.NET machine keys with $(win.eventdata.image): key theft after a web server compromise (NemesIIS). Rotate the keys</description>
+    <mitre><id>T1552.001</id><id>T1552.002</id></mitre>
+  </rule>
+
+  <!-- The same from anyone else: an administrator encrypting, reading or rotating the keys, or an
+       attacker who has left the application pool (after a potato privilege escalation, say). -->
+  <rule id="204019" level="12">
+    <if_sid>61603, 61618, 61619, 61620, 61621, 61623, 61624, 61625, 61626, 61628, 61629, 61630, 61631, 61632, 61633, 61634, 61635, 61636, 61637, 61638, 61639, 61640, 61641, 92025, 92028, 92042, 92058, 92069, 184666, 184667, 184676, 184677, 184686, 184687, 184696, 184697, 184706, 184707, 184716, 184717, 184726, 184727, 184736, 184737, 184746, 184747, 184766, 184767, 184776, 184777, 202704</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)machine_?key|autogenkey</field>
+    <options>no_full_log</options>
+    <description>$(win.eventdata.image) run by $(win.eventdata.user) reads or changes the ASP.NET machine keys: an administrator task or key theft (NemesIIS). Check who ran it</description>
+    <mitre><id>T1552.001</id><id>T1552.002</id></mitre>
+  </rule>
+
+  <!-- Follow-on payloads of the December 2026 waves: C:\ProgramData\winsvc.exe (run by the
+       WinComponent, WinUpdate and WinWatchdog tasks), a miner started as
+       C:\Windows\Temp\svchost.exe with "bypass" arguments, and a Defender exclusion for its folder
+       C:\ProgramData\netsvc. -->
+  <rule id="204020" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\\ProgramData\\+winsvc\.exe|\\Windows\\+Temp\\+svchost\.exe|\bsvchost\.exe\\*"?\s+--bypass\b|^(?=.*Add-MpPreference)(?=.*\\ProgramData\\+netsvc)</field>
+    <field name="win.eventdata.commandLine" type="pcre2" negate="yes">(?i)/create|Register-ScheduledTask|New-ScheduledTask</field>
+    <options>no_full_log</options>
+    <description>NemesIIS follow-on payload: $(win.eventdata.image) started with $(win.eventdata.commandLine)</description>
+    <mitre><id>T1036.005</id><id>T1562.001</id><id>T1496</id></mitre>
+    <group>nemesiis_campaign,</group>
+  </rule>
+
+  <!-- Their scheduled tasks, created on the command line: tasks that run C:\ProgramData\winsvc.exe,
+       and tasks named MicrosoftEdgeUpdateTask followed by four hexadecimal characters (Edge's own
+       end with MachineCore, MachineUA or a user SID). -->
+  <rule id="204021" level="14">
+    <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?=.*(/create|Register-ScheduledTask|New-ScheduledTask))(?=.*(\\ProgramData\\+winsvc\.exe|MicrosoftEdgeUpdateTask[0-9a-f]{4}(?![0-9a-z])))</field>
+    <options>no_full_log</options>
+    <description>NemesIIS follow-on scheduled task created: $(win.eventdata.commandLine)</description>
+    <mitre><id>T1053.005</id></mitre>
+    <group>nemesiis_campaign,</group>
+  </rule>
+
+  <!-- ===== File creation (Sysmon 11) ===== -->
+
+  <!-- Web shells of the December 2026 waves: _vti_ followed by six hexadecimal characters (in
+       aspnet_client, system_web, Config and App_Start), and w followed by eight in the web root. -->
+  <rule id="204030" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\_vti_[0-9a-f]{6}\.aspx$|\\inetpub\\+wwwroot\\+w[0-9a-f]{8}\.aspx$</field>
+    <options>no_full_log</options>
+    <description>NemesIIS web shell written by $(win.eventdata.image): $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1505.003</id><id>T1190</id></mitre>
+    <group>nemesiis_campaign,</group>
+  </rule>
+
+  <!-- The IIS worker writing a page or handler. Compiled pages go to Temporary ASP.NET Files and are
+       not pages. Some content management systems write pages when they install a module, so check
+       the file. -->
+  <rule id="204031" level="12">
+    <if_sid>61613, 92206, 92207, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\.(aspx|ashx|asmx|asax|ascx|asp|cshtml|vbhtml|svc|soap|rem)$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2" negate="yes">(?i)\\Temporary ASP\.NET Files\\</field>
+    <options>no_full_log</options>
+    <description>IIS worker wrote web page $(win.eventdata.targetFilename): possible web shell (NemesIIS). Check the file</description>
+    <mitre><id>T1505.003</id></mitre>
+  </rule>
+
+  <!-- A shell or download tool writing a page into a web folder (echo or a download into the site).
+       Deployment scripts can do this too. -->
+  <rule id="204032" level="12">
+    <if_sid>61613, 92206, 92207, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(cmd|powershell|pwsh|certutil|bitsadmin|curl)\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\(inetpub|wwwroot|aspnet_client)\\.*\.(aspx|ashx|asmx|asax|ascx|asp|cshtml|vbhtml|svc|soap|rem)$</field>
+    <options>no_full_log</options>
+    <description>$(win.eventdata.image) wrote web page $(win.eventdata.targetFilename): possible web shell. Check whether a deployment wrote it</description>
+    <mitre><id>T1505.003</id></mitre>
+  </rule>
+
+  <!-- The IIS worker writing a program or a script where droppers put them. Some libraries unpack a
+       helper program into Temp, so check the file. -->
+  <rule id="204033" level="12">
+    <if_sid>61613, 92206, 92207, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)(\\Windows\\+Temp\\+|\\ProgramData\\+|\\Users\\+Public\\+|\\AppData\\+Local\\+Temp\\+|\\Start Menu\\+Programs\\+Startup\\+).*\.(exe|scr|ps1|bat|cmd|vbs|vbe|hta|b64)$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2" negate="yes">(?i)\\Temporary ASP\.NET Files\\</field>
+    <options>no_full_log</options>
+    <description>IIS worker wrote $(win.eventdata.targetFilename): payload dropped through a web shell or exploit (NemesIIS). Check the file</description>
+    <mitre><id>T1105</id><id>T1505.003</id></mitre>
+  </rule>
+
+  <!-- Follow-on files of the December 2026 waves: winsvc.exe and the netsvc folder in ProgramData, a
+       fake svchost.exe in Windows\Temp, EdgeComponentStaging, command output files o_<6 characters>.txt,
+       and MicrosoftEdgeUpdate.cmd or <8 hexadecimal characters>_svc.cmd in a Startup folder. -->
+  <rule id="204034" level="14">
+    <if_sid>61613, 92211, 92212, 92213, 92214, 92216</if_sid>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\\ProgramData\\+winsvc\.exe$|\\ProgramData\\+netsvc\\|\\Windows\\+Temp\\+svchost\.exe$|\\Windows\\+Temp\\+o_[0-9a-z]{6}\.txt$|\\EdgeComponentStaging\\|\\Start Menu\\+Programs\\+Startup\\+(MicrosoftEdgeUpdate|[0-9a-f]{8}_svc)\.cmd$</field>
+    <options>no_full_log</options>
+    <description>NemesIIS follow-on file written by $(win.eventdata.image): $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1105</id><id>T1547.001</id></mitre>
+    <group>nemesiis_campaign,</group>
+  </rule>
+
+  <!-- ===== DNS query (Sysmon 22) ===== -->
+
+  <!-- The TDGate tunnelling agent's pool on Cloudflare Workers. -->
+  <rule id="204040" level="14">
+    <if_sid>61650, 61644</if_sid>
+    <field name="win.eventdata.queryName" type="pcre2">(?i)(^|\.)f1push-eino\.workers\.dev\.?$</field>
+    <options>no_full_log</options>
+    <description>$(win.eventdata.image) looked up $(win.eventdata.queryName): TDGate tunnelling agent installed after NemesIIS exploitation</description>
+    <mitre><id>T1572</id><id>T1071.001</id></mitre>
+    <group>nemesiis_campaign,</group>
+  </rule>
+
+</group>
+
+<!-- ===== Windows Security and Application logs ===== -->
+<group name="windows,nemesiis,">
+
+  <!-- The IIS worker opened a file of the ASP.NET administration pages: an exploit request got
+       through the path check and reached the file system. Needs File System auditing, a SACL on
+       those folders, and 4663 let through the agent's Security query (README.md). -->
+  <rule id="204050" level="13">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4663$</field>
+    <field name="win.eventdata.processName" type="pcre2">(?i)\\w3wp\.exe$</field>
+    <field name="win.eventdata.objectName" type="pcre2">(?i)\\(WinSxS|Microsoft\.NET)\\+.*(aspnet_webadmin|ASP\.NETWebAdminFiles)</field>
+    <options>no_full_log</options>
+    <description>IIS worker opened $(win.eventdata.objectName): NemesIIS exploit request reached the ASP.NET administration pages (CVE-2026-142748)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+  <!-- Scheduled tasks of the December 2026 waves (4698): tasks that run C:\ProgramData\winsvc.exe,
+       and the fake Edge update task. -->
+  <rule id="204051" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskContent" type="pcre2">(?i)\\ProgramData\\+winsvc\.exe</field>
+    <options>no_full_log</options>
+    <description>NemesIIS follow-on scheduled task $(win.eventdata.taskName) registered: it runs C:\ProgramData\winsvc.exe</description>
+    <mitre><id>T1053.005</id></mitre>
+    <group>nemesiis_campaign,</group>
+  </rule>
+
+  <rule id="204052" level="14">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskName" type="pcre2">(?i)\\MicrosoftEdgeUpdateTask[0-9a-f]{4}$</field>
+    <options>no_full_log</options>
+    <description>NemesIIS follow-on scheduled task $(win.eventdata.taskName) registered under a fake Edge update name</description>
+    <mitre><id>T1053.005</id><id>T1036.004</id></mitre>
+    <group>nemesiis_campaign,</group>
+  </rule>
+
+  <!-- ASP.NET writes a web event to the Application log for a request it could not serve (1309) or
+       could not compile (1310). One that names the administration pages in the Windows folder is
+       an exploit request that reached ASP.NET; whether its code ran shows in the process rules. -->
+  <rule id="204055" level="12">
+    <if_sid>60600, 60601, 60602, 60609, 60640, 60648, 60675, 60715, 60723, 60726, 60749, 60770, 60774, 60791, 60795, 60824, 60838, 61016, 61026, 61036, 61054, 61063, 91004</if_sid>
+    <field name="win.system.eventID">^13\d\d$</field>
+    <field name="win.system.providerName" type="pcre2">(?i)^ASP\.NET</field>
+    <field name="win.system.message" type="pcre2">(?is)(WinSxS|Microsoft\.NET).*(aspnet_webadmin|ASP\.NETWebAdminFiles)</field>
+    <options>no_full_log</options>
+    <description>ASP.NET event $(win.system.eventID) for a request into the ASP.NET administration pages in the Windows folder: NemesIIS exploit attempt (CVE-2026-142748)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+  <!-- ViewState that fails its integrity check (event code 4009): forged ViewState signed with a
+       wrong key, such as a machine key stolen before it was rotated. Pages kept open across a key
+       change cause it too, so this is context; 204057 counts them. -->
+  <rule id="204056" level="10">
+    <if_sid>60600, 60601, 60602, 60609, 60640, 60648, 60675, 60715, 60723, 60726, 60749, 60770, 60774, 60791, 60795, 60824, 60838, 61016, 61026, 61036, 61054, 61063, 91004</if_sid>
+    <field name="win.system.eventID">^1316$</field>
+    <field name="win.system.providerName" type="pcre2">(?i)^ASP\.NET</field>
+    <field name="win.system.message" type="pcre2">(?i)viewstate</field>
+    <options>no_full_log</options>
+    <description>ASP.NET ViewState verification failed: forged ViewState or a page kept across a machine key change. Check the request in the event</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+  <rule id="204057" level="12" frequency="5" timeframe="300">
+    <if_matched_sid>204056</if_matched_sid>
+    <same_location />
+    <options>no_full_log</options>
+    <description>Repeated ASP.NET ViewState verification failures on one server: forged ViewState sent with a wrong or stolen machine key (NemesIIS follow-on)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+</group>

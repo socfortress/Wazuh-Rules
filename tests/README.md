@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, Sysmon Event 29)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, Sysmon Event 29)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -16,6 +16,7 @@ manager.
 | `Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml` | 128101-128114 (and their parent, 109212) |
 | `Endpoint Threats/203000-endpoint_threats_windows.xml` | 203000-203255 |
 | `Endpoint Threats/203300-endpoint_threats_linux.xml` | 203300-203308 |
+| `Microsoft IIS/204000-iis_nemesiis.xml` | 204000-204057 |
 
 ```sh
 bash tests/run_tests.sh                      # every phase
@@ -41,8 +42,13 @@ The `endpoint_*` phases send each Endpoint Threats rule its Sysmon, Security, Sy
 or auditd event. Some of those events are ones a stock level-0 rule or a SOCFortress exclusion takes first (reg.exe
 starts, DNS queries, curl writing a DLL), and they must still end on the Endpoint Threats rule. `tests/rule_parents.py`
 writes the parent lists that make that work (see the [Endpoint Threats README](../Endpoint%20Threats/README.md#rule-order)).
-Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 210110, 210111) count only
-that phase's events.
+The `nemesiis_*` phases send IIS W3C log lines the way the agent reads them (`log_format` iis), and Sysmon, Security
+and ASP.NET Application events. `nemesiis_sequence` checks that 204011 needs the same IIS worker to compile VB.NET
+code first, and that 204057 counts five ViewState failures. analysisd matches events on several threads, so two
+events sent 2 ms apart can be matched in either order: a case wrapped in `after()` is sent only once the earlier
+cases have their verdicts.
+Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 210110, 210111)
+count only that phase's events.
 
 Requires Docker with a few GB free, `python3` and `openssl`. The image downloads its vulnerability feed
 on first boot (several GB within minutes); the script stops that and turns vulnerability detection off.
