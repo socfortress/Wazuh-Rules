@@ -30,8 +30,8 @@ EXCLUDED_STOCK = {"0215-policy_rules.xml", "0365-auditd_rules.xml"}
 SKIP_DIRS = {".git", "marketing-assets"}
 EVENT_ID = "win.system.eventID"
 # Event IDs the rules here use. An event-ID pattern is reduced to the ones it matches.
-SAMPLE_EVENT_IDS = ["1", "3", "6", "7", "10", "11", "13", "15", "17", "22", "325", "327", "4104", "4698", "4704",
-                    "4781", "5145", "5157", "5829", "7045", "33205"]
+SAMPLE_EVENT_IDS = ["1", "3", "6", "7", "10", "11", "13", "15", "17", "22", "325", "327", "1309", "1310", "1316",
+                    "4104", "4663", "4698", "4704", "4781", "5145", "5157", "5829", "7045", "33205"]
 
 
 class Rule:
