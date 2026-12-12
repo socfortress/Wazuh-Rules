@@ -56,11 +56,13 @@ on first boot (several GB within minutes); the script stops that and turns vulne
 ## Messages from `wazuh-analysisd -t`
 
 `run_tests.sh` also compares everything `wazuh-analysisd -t` prints about the installed ruleset with
-`analysisd_known.txt`. Each line there is a message about a rule that Wazuh ignores today: stock rules whose lists the SOCFortress
-`<ruleset>` block doesn't load, a Windows Powershell rule whose parent doesn't exist, three rules that need a CDB list
-the installer doesn't install, and 50 exclusion rules that name the group `sysmon_event_7`, where Wazuh's is
-`sysmon_event7`. A message that isn't listed fails the run, and so does a listed one that is gone, so a change can't
-break a rule unseen and the file stays true. The check applies to the default image only.
+`analysisd_known.txt`. Each line there is a message about a rule that Wazuh ignores today: stock rules whose lists the
+SOCFortress `<ruleset>` block doesn't load, a Windows Powershell rule whose parent doesn't exist, three rules that
+need a CDB list the installer doesn't install, and 50 exclusion rules that name the group `sysmon_event_7`, where
+Wazuh's is `sysmon_event7`. A message that isn't listed fails the run, and so does a listed one that is gone, so a
+change can't break a rule unseen and the file stays true. The check applies to the default image only, and leaves out
+messages about the host rather than the ruleset (analysisd's file descriptor limit, which GitHub's runners don't let
+it raise).
 
 ## Every `pack.yml`
 

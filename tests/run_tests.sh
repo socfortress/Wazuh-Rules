@@ -127,7 +127,10 @@ if in_c grep -E "$RULES_RE" /tmp/analysisd-t.log; then echo "analysisd reported 
 echo "    (none)"
 
 echo "[*] wazuh-analysisd -t: messages about the whole ruleset that tests/analysisd_known.txt doesn't list (expect none)"
-in_c cat /tmp/analysisd-t.log | { grep -E 'WARNING|ERROR|CRITICAL' || true; } \
+# Messages about the host rather than the ruleset are left out: GitHub's runners don't let analysisd raise its file
+# descriptor limit, Docker Desktop does.
+HOST_RE='Could not set resource limit for file descriptors'
+in_c cat /tmp/analysisd-t.log | { grep -E 'WARNING|ERROR|CRITICAL' || true; } | { grep -vE "$HOST_RE" || true; } \
   | sed -E 's#^[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:]{8} ##' | LC_ALL=C sort -u > "$WORK/now"
 { grep -vE '^(#|$)' "$HERE/analysisd_known.txt" || true; } | LC_ALL=C sort -u > "$WORK/known"
 NEW="$(LC_ALL=C comm -23 "$WORK/now" "$WORK/known")"
