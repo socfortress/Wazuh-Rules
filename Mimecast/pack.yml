@@ -1,0 +1,8 @@
+id: mimecast
+title: Mimecast
+summary: Mimecast log events recorded as level 3 alerts
+ranges: ["200940-200949"]
+files: ["200940-mimecast.xml"]
+prerequisites:
+  - kind: other
+    text: Mimecast log events reaching the Wazuh manager as JSON with the field integration set to mimecast

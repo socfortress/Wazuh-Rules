@@ -1,0 +1,21 @@
+id: claude-desktop
+title: Claude Desktop
+summary: "Claude Desktop on Windows: installs, MCP configuration tampering, and shells, discovery, credential access, dropped programs and persistence from the agent"
+ranges: ["202700-202799"]
+files: ["202700-claude_desktop.xml"]
+prerequisites:
+  - kind: sysmon
+    rules: ["202704-202707", "202714", "202715", "202717"]
+    text: Sysmon Event 1 (process creation)
+  - kind: sysmon
+    rules: ["202711"]
+    text: Sysmon Event 10 (process access) covering access to lsass.exe
+  - kind: sysmon
+    rules: ["202700", "202703", "202708", "202709", "202716"]
+    text: Sysmon Event 11 (file creation) covering claude_desktop_config.json and the programs and scripts Claude Desktop writes
+  - kind: sysmon
+    rules: ["202710", "202712", "202713"]
+    text: Sysmon Event 13 (registry value set) covering Run keys, services, Winlogon and Image File Execution Options
+  - kind: agent_query
+    rules: ["202701", "202702"]
+    text: The agent's System eventchannel, letting event 7045 (a service was installed) through

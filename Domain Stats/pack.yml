@@ -1,0 +1,35 @@
+id: domain-stats
+title: Domain Stats
+summary: Sysmon DNS queries to new, first-seen or random-looking domains (domain_stats lookups), and AlienVault OTX indicators found for them
+ranges: ["100080-100089", "100610-100615"]
+files: ["100080-alienvault.xml", "100610-domain_stats_rules.xml"]
+prerequisites:
+  - kind: sysmon
+    text: Sysmon Event 22 (DNS query) from the Windows agents, raised to an alert in rule group sysmon_event_22 (for example by SOCFortress Windows_Sysmon rule 121101)
+  - kind: integration
+    text: Manager <integration> custom-dnsstats on rule group sysmon_event_22, with this folder's custom-dnsstats and custom-dnsstats.py in /var/ossec/integrations
+    snippet: |
+      <integration>
+        <name>custom-dnsstats</name>
+        <group>sysmon_event_22</group>
+        <alert_format>json</alert_format>
+      </integration>
+  - kind: integration
+    rules: ["100080", "100610-100613", "100615"]
+    text: Mark Baggett's domain_stats API listening on http://127.0.0.1:5730/, the address custom-dnsstats.py calls (so on the manager unless the script is edited)
+  - kind: active_response
+    rules: ["100080"]
+    text: Active response alienvault_otx on rule group dnsstat_alert, running otx.cmd and this folder's otx.ps1 (with an OTX API key) under PowerShell 7 on the Windows agents
+    snippet: |
+      <command>
+        <name>alienvault_otx</name>
+        <executable>otx.cmd</executable>
+        <timeout_allowed>no</timeout_allowed>
+      </command>
+      <active-response>
+        <disabled>no</disabled>
+        <level>3</level>
+        <command>alienvault_otx</command>
+        <location>local</location>
+        <rules_group>dnsstat_alert</rules_group>
+      </active-response>

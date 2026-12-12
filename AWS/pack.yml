@@ -1,0 +1,31 @@
+id: aws
+title: AWS
+summary: CloudTrail logging or detection turned off, root use, sign-ins without MFA, IAM and exposure changes, GuardDuty and Security Hub findings, AWS WAF events
+ranges: ["100030-100039", "202200-202299"]
+files: ["100030-amazon_aws_cloudwatch.xml", "202200-amazon_aws_cloudtrail_guardduty.xml"]
+prerequisites:
+  - kind: wazuh_module
+    rules: ["202200-202213", "202216-202218", "202220-202221", "202225-202226"]
+    text: Wazuh's aws-s3 module reading the CloudTrail bucket (202200-202218), the GuardDuty bucket (202220, 202221) and the Security Hub SQS queue (202225, 202226)
+    snippet: |
+      <wodle name="aws-s3">
+        <disabled>no</disabled>
+        <interval>10m</interval>
+        <run_on_start>yes</run_on_start>
+        <skip_on_error>yes</skip_on_error>
+        <bucket type="cloudtrail">
+          <name>CLOUDTRAIL-BUCKET</name>
+          <aws_profile>default</aws_profile>
+        </bucket>
+        <bucket type="guardduty">
+          <name>GUARDDUTY-BUCKET</name>
+          <aws_profile>default</aws_profile>
+        </bucket>
+        <subscriber type="security_hub">
+          <sqs_name>SECURITY-HUB-QUEUE</sqs_name>
+          <aws_profile>default</aws_profile>
+        </subscriber>
+      </wodle>
+  - kind: wazuh_module
+    rules: ["100030-100031"]
+    text: Wazuh's aws-s3 module reading the AWS WAF logs from CloudWatch Logs (<service type="cloudwatchlogs">), which arrive as plain JSON at location Wazuh-AWS

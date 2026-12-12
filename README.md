@@ -160,6 +160,59 @@ Don't forget to give the project a star! Thanks again!
 4. Push to the Branch (`git push origin ruleCategory/DetectionRule`)
 5. Open a Pull Request
 
+### Rule packs
+
+Every top-level folder that holds rule or decoder files is a rule pack, described by the `pack.yml` beside them.
+CoPilot reads these to tell SOC teams what a pack detects and what it needs before they deploy it.
+
+```yaml
+id: microsoft-iis              # lowercase, never changes once published
+title: Microsoft IIS
+summary: NemesIIS (CVE-2026-142748) exploitation and follow-on activity on IIS and ASP.NET servers
+ranges: ["204000-204099"]      # the rule IDs this pack owns: its rules, now and later, go inside them
+files: ["204000-iis_nemesiis.xml"]  # rule files (installed into etc/rules)
+# decoders: [...]             # decoder files (installed into etc/decoders), when the pack has any
+prerequisites:                 # what has to exist for the rules to fire
+  - kind: agent_localfile
+    rules: ["204000-204002"]   # optional: only some of the pack's rules need it
+    text: Collect each IIS site's W3C log (log_format iis)
+    snippet: |                 # optional: configuration to copy
+      <localfile>
+        <location>C:\inetpub\logs\LogFiles\W3SVC1\u_ex*.log</location>
+        <log_format>iis</log_format>
+      </localfile>
+review_by:                     # optional: rule groups to review by a date
+  - group: nemesiis_campaign
+    date: 2027-06-01
+```
+
+A prerequisite's `kind` is one of:
+
+| Kind | What has to exist |
+|---|---|
+| `sysmon` | Sysmon on the endpoint, or a rule group or event type its configuration must produce |
+| `agent_localfile` | A `<localfile>` block: a log file and its `log_format` |
+| `agent_query` | An eventchannel channel, or a `<query>` that lets the events through |
+| `windows_audit` | A Windows audit or logging policy, SACL or registry setting |
+| `endpoint_script` | A script from the pack's folder, run on the endpoint on a schedule |
+| `wazuh_module` | A Wazuh module: aws-s3, gcp-pubsub, github, office365, ms-graph, osquery, ... |
+| `integration` | A manager-side `<integration>` script or lookup service |
+| `active_response` | An `<active-response>` and its command |
+| `ossec_ruleset` | A change to the manager's `<ruleset>` block |
+| `cdb_list` | A CDB list under `etc/lists` |
+| `other` | Anything else, such as a third-party product's own configuration |
+
+A new rule takes an unused ID inside its pack's ranges. A new pack takes a range no other pack uses, clear of Wazuh's own
+rule IDs (`python3 -I tests/check_packs.py --ranges` lists every pack's ranges). A new decoder file also goes in the decoder lists
+of `wazuh_socfortress_rules.sh` and `tests/run_tests.sh`.
+
+Every pull request runs two checks, which you can run yourself:
+
+```sh
+pip install pyyaml && python3 -I tests/check_packs.py   # every pack.yml against the repository
+bash tests/run_tests.sh                                   # every rule in a throwaway Wazuh manager (Docker)
+```
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- CONTACT -->

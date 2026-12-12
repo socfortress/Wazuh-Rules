@@ -1,0 +1,26 @@
+id: github
+title: GitHub
+summary: "Organisation audit log: repositories made public, deleted or transferred, owners and admins added, protections turned off, webhooks, apps and bulk cloning"
+ranges: ["202300-202399"]
+files: ["202300-github_audit.xml"]
+prerequisites:
+  - kind: wazuh_module
+    text: Wazuh's github module reading the organisation's audit log, with event_type all (web leaves out the Git events 202309 counts)
+    snippet: |
+      <github>
+        <enabled>yes</enabled>
+        <interval>1m</interval>
+        <time_delay>1m</time_delay>
+        <curl_max_size>1M</curl_max_size>
+        <only_future_events>yes</only_future_events>
+        <api_auth>
+          <org_name>ORGANISATION</org_name>
+          <api_token>TOKEN</api_token>
+        </api_auth>
+        <api_parameters>
+          <event_type>all</event_type>
+        </api_parameters>
+      </github>
+  - kind: other
+    rules: ["202309"]
+    text: "GitHub Enterprise Cloud: only its audit log carries the Git events (clones) that 202309 counts"

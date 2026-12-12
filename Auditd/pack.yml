@@ -1,0 +1,24 @@
+id: auditd
+title: auditd
+summary: "Linux attacker techniques in auditd records (Sigma auditd rules): persistence, discovery, data collection, defense evasion and exfiltration"
+ranges: ["200110-200149", "200158-200186"]
+files: ["200110-auditd.xml"]
+decoders: ["auditd_decoders.xml"]
+prerequisites:
+  - kind: other
+    text: auditd on each Linux endpoint, loaded with audit rules such as this folder's auditd.conf, whose watches and keys (e.g. susp_activity) produce the records these rules read
+  - kind: agent_localfile
+    text: /var/log/audit/audit.log collected by the agent with log_format syslog, so each record (SYSCALL, EXECVE, PATH) arrives on its own
+  - kind: ossec_ruleset
+    text: The stock auditd decoders (0040-auditd_decoders.xml) and rules (0365-auditd_rules.xml, 0215-policy_rules.xml) excluded in the manager's <ruleset>
+    snippet: |
+      <decoder_dir>ruleset/decoders</decoder_dir>
+      <decoder_exclude>ruleset/decoders/0040-auditd_decoders.xml</decoder_exclude>
+      <rule_dir>ruleset/rules</rule_dir>
+      <rule_exclude>0215-policy_rules.xml</rule_exclude>
+      <rule_exclude>0365-auditd_rules.xml</rule_exclude>
+  - kind: cdb_list
+    rules: ["200120"]
+    text: CDB list etc/lists/bash_profile (this folder's bash_profile file) on the manager, declared in the <ruleset>
+    snippet: |
+      <list>etc/lists/bash_profile</list>

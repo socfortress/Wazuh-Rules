@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  packs:
+    name: Pack metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        run: python -m pip install --disable-pip-version-check --no-cache-dir pyyaml==6.0.4
+      - name: Check every pack.yml against the repository
+        run: python -I tests/check_packs.py
+
+  rules:
+    name: Rules on Wazuh 4.14.7
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        run: python -m pip install --disable-pip-version-check --no-cache-dir pyyaml==6.0.4
+      - name: Load every rule in a Wazuh manager and run the test cases
+        run: bash tests/run_tests.sh
+      - name: Check the packs' ranges against Wazuh's own rules
+        run: |
+          docker create --name stock wazuh/wazuh-manager:4.14.7 >/dev/null
+          docker cp stock:/var/ossec/ruleset/rules "$RUNNER_TEMP/stock-rules"
+          docker rm stock >/dev/null
+          python -I tests/check_packs.py --stock "$RUNNER_TEMP/stock-rules"

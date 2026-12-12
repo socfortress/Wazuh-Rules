@@ -1,0 +1,9 @@
+id: suricata
+title: Suricata
+summary: Suricata IDS alerts by signature severity, DNS, HTTP, TLS and other EVE records, and Wazuh Suricata blocked-IP events
+ranges: ["100000-100009"]
+files: ["100002-suricata.xml"]
+prerequisites:
+  - kind: agent_localfile
+    rules: ["100002-100008"]
+    text: The agent on the Suricata sensor reads Suricata's EVE JSON log (eve.json) with log_format json

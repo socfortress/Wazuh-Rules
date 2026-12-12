@@ -1,0 +1,25 @@
+id: windows-autoruns
+title: Windows Autoruns
+summary: Autostart entries that VirusTotal flags or doesn't know (Run keys, services, drivers, scheduled tasks and more), from a daily Sysinternals Autoruns scan
+ranges: ["100050-100059"]
+files: ["100050-win_autoruns_rules.xml"]
+prerequisites:
+  - kind: endpoint_script
+    text: autoruns.ps1 from this folder, placed in C:\Program Files\Sysinternals and run daily by a command wodle (tag autoruns); it appends VirusTotal hits and unknowns as JSON to active-responses.log
+    snippet: |
+      <wodle name="command">
+        <disabled>no</disabled>
+        <tag>autoruns</tag>
+        <command>Powershell.exe -executionpolicy bypass -File "C:\Program Files\Sysinternals\autoruns.ps1"</command>
+        <interval>1d</interval>
+        <ignore_output>yes</ignore_output>
+        <run_on_start>yes</run_on_start>
+        <timeout>0</timeout>
+      </wodle>
+  - kind: other
+    text: Sysinternals Autorunsc64.exe in C:\Program Files\Sysinternals on each endpoint, with internet access for its VirusTotal lookups (-v -vt)
+  - kind: wazuh_module
+    text: Remote commands allowed on the agent (wazuh_command.remote_commands=1 in local_internal_options.conf) for a command wodle pushed from the manager's agent.conf
+    snippet: |
+      # Wazuh Command Module - If it should accept remote commands from the manager
+      wazuh_command.remote_commands=1

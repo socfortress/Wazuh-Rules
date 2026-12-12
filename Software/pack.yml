@@ -1,0 +1,8 @@
+id: software
+title: Software inventory
+summary: Software scan results collected into Wazuh
+ranges: ["201015"]
+files: ["201015-software.xml"]
+prerequisites:
+  - kind: other
+    text: Software scan results sent to the manager with location wazuh_software (the rule matches on the location alone)

@@ -1,0 +1,12 @@
+id: crowdstrike
+title: CrowdStrike
+summary: CrowdStrike Falcon detections and stream events received through the Falcon SIEM Connector
+ranges: ["200850-200859"]
+files: ["200850-crowdstrike.xml"]
+prerequisites:
+  - kind: other
+    text: The CrowdStrike Falcon SIEM Connector (cs-falconhoseclient, packages in this folder) on a Linux host with a Wazuh agent
+  - kind: endpoint_script
+    text: Run crowdstrike.sh from cron; it appends the connector's new events as JSON lines to /tmp/crowdstrike.json
+  - kind: agent_localfile
+    text: Read /tmp/crowdstrike.json with log_format json

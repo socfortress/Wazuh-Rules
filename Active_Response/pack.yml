@@ -1,0 +1,15 @@
+id: active-response
+title: Active Response
+summary: Results of CoPilot's Windows firewall block action, CoPilot Action runs and Sysmon config reloads
+ranges: ["600000-600099"]
+files: ["600000-active_response.xml"]
+prerequisites:
+  - kind: active_response
+    rules: ["600000"]
+    text: CoPilot's windows_firewall active response, which writes its JSON result to the agent's active-responses.log
+  - kind: other
+    rules: ["600001"]
+    text: "CoPilot Action runs that write JSON with \"copilot_action\": true to a log the agent collects"
+  - kind: other
+    rules: ["600002"]
+    text: "CoPilot's Sysmon config reload, which writes JSON with \"group\": \"SysmonConfigReload\" to the agent's active-responses.log"

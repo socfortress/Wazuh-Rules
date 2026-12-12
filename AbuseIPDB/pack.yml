@@ -1,0 +1,8 @@
+id: abuseipdb
+title: AbuseIPDB
+summary: Source IPs of alerts, such as SSH logins, that AbuseIPDB reports with an abuse confidence score above 0
+ranges: ["100651"]
+files: ["100651-abuseipdb.xml"]
+prerequisites:
+  - kind: integration
+    text: Manager <integration> custom-abuseipdb (this folder's custom-abuseipdb and custom-abuseipdb.py in /var/ossec/integrations), alert_format json, an AbuseIPDB API key, on alerts with data.srcip

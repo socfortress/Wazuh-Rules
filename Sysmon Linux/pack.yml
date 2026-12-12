@@ -1,0 +1,9 @@
+id: sysmon-linux
+title: Sysmon for Linux
+summary: "Sysmon for Linux events decoded and recorded: process starts and ends, network connections, file creation and deletion, raw disk reads, config changes"
+ranges: ["200150-200157", "200200-200209"]
+files: ["200150-sysmon_for_linux_rules.xml"]
+decoders: ["decoder-linux-sysmon.xml"]
+prerequisites:
+  - kind: sysmon
+    text: Sysmon for Linux on each Linux endpoint, logging to the system log (program name sysmon), which the agent collects

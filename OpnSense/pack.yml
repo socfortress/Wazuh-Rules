@@ -1,0 +1,17 @@
+id: opnsense
+title: OPNsense NAXSI WAF
+summary: Requests the NAXSI web application firewall blocks on OPNsense's nginx, and attacks it only logs in learning mode
+ranges: ["200460-200469"]
+files: ["200460-opensense.xml"]
+decoders: ["naxsi-opnsense_decoders.xml"]
+prerequisites:
+  - kind: other
+    text: OPNsense's nginx plugin with NAXSI WAF policies, logging NAXSI_FMT lines to /var/log/nginx
+  - kind: agent_localfile
+    text: The Wazuh agent on OPNsense reads /var/log/nginx/*.log (log_format syslog) with out_format prefixing each line with Cloudfence-WAF:, which the decoder needs
+    snippet: |
+      <localfile>
+        <log_format>syslog</log_format>
+        <location>/var/log/nginx/*.log</location>
+        <out_format>Cloudfence-WAF: $(log)</out_format>
+      </localfile>

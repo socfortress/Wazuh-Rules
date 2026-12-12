@@ -1,0 +1,12 @@
+id: windows-sigma-rules
+title: Windows Sigma Rules
+summary: "Sigma-derived detections in Windows logs: DCSync rights and replication by user accounts, AD WriteDAC, Chafer and Turla artefacts, CVE audit events"
+ranges: ["300000-300099"]
+files: ["300001-win_sigma_rules_builtin.xml"]
+prerequisites:
+  - kind: windows_audit
+    rules: ["300001-300003"]
+    text: Directory Service Changes (5136) and Directory Service Access (4662) auditing on domain controllers, with audit entries (SACL) on the domain object
+  - kind: windows_audit
+    rules: ["300004"]
+    text: Other Object Access Events auditing (4698, scheduled task created)

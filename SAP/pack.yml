@@ -1,0 +1,8 @@
+id: sap
+title: SAP Customer Data Cloud
+summary: "SAP Customer Data Cloud audit events: invalid login IDs (403042) and temporarily locked accounts (403120)"
+ranges: ["200500-200599"]
+files: ["200500-sap.xml"]
+prerequisites:
+  - kind: other
+    text: "SAP Customer Data Cloud audit events as JSON with \"integration\": \"sap_siem\" (CoPilot's SAP SIEM integration)"

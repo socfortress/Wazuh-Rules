@@ -1,0 +1,9 @@
+id: ad-inventory
+title: Active Directory Inventory
+summary: "Inventory of enabled Active Directory computers, each with an asset criticality by role: domain controller, member server or workstation"
+ranges: ["201010-201011"]
+files: ["201010-ad_inventory.xml"]
+prerequisites:
+  - kind: endpoint_script
+    rules: ["201010"]
+    text: ad_inventory.ps1 run on a schedule on a domain-joined Windows host with the ActiveDirectory PowerShell module; it writes one JSON line per computer to the agent's active-responses.log

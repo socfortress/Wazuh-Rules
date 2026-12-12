@@ -1,0 +1,9 @@
+id: manager
+title: Wazuh manager
+summary: Agent enrollments wazuh-authd refused because the agent name already exists
+ranges: ["500010-500019"]
+files: ["500010-manager_logs.xml"]
+decoders: ["decoder-manager-logs.xml"]
+prerequisites:
+  - kind: agent_localfile
+    text: Read the manager's own /var/ossec/logs/ossec.log (log_format syslog) so wazuh-authd's warnings reach analysisd

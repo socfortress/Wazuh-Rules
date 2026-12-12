@@ -1,0 +1,41 @@
+id: exclusion-rules
+title: Exclusion Rules
+summary: Exclusions and level changes for noisy Windows, Sysmon, Chainsaw, osquery and Tetragon events from known software such as SEP, RMM agents, OneDrive and Git
+ranges: ["900000-900999"]
+files: ["900000-exclusion_rules.xml"]
+prerequisites:
+  - kind: other
+    rules:
+      - "900006"
+      - "900074"
+      - "900078"
+      - 900080-900081
+      - "900096"
+      - 900102-900103
+      - 900105-900106
+      - 900109-900112
+      - "900114"
+    text: The Windows Sysmon pack, whose rules these exclusions hang on
+  - kind: other
+    rules:
+      - "900011"
+      - 900013-900015
+      - "900020"
+      - "900034"
+      - "900039"
+      - 900042-900051
+      - 900054-900060
+      - 900062-900063
+      - "900065"
+      - 900067-900069
+      - 900071-900072
+    text: The Windows Chainsaw pack, whose rules 200051 and 200053 and chainsaw group these exclusions hang on
+  - kind: other
+    rules: ["900026"]
+    text: The Windows PowerShell pack, whose rule 100541 this exclusion hangs on
+  - kind: other
+    rules: ["900028", "900031", "900076", "900087", "900093-900094"]
+    text: The Osquery pack, whose rules 200221, 200223, 200259 and 200281 these exclusions hang on
+  - kind: other
+    rules: ["900117-900118"]
+    text: The Tetragon pack, whose rule 700002 and tetragon group these exclusions hang on

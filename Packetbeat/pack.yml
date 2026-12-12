@@ -1,0 +1,19 @@
+id: packetbeat
+title: Packetbeat
+summary: DNS queries, HTTP requests and TLS connections seen by Packetbeat on Linux hosts, with repeats within 15 minutes suppressed
+ranges: ["200300-200319"]
+files: ["200300-packetbeat_rules.xml"]
+prerequisites:
+  - kind: other
+    text: Packetbeat on the host capturing DNS, HTTP and TLS and writing JSON through its file output to /tmp/packetbeat, as in this folder's packetbeat.yml
+    snippet: |
+      output.file:
+        path: "/tmp/packetbeat"
+        filename: packetbeat
+  - kind: agent_localfile
+    text: The agent reads Packetbeat's output file /tmp/packetbeat/packetbeat with log_format json
+    snippet: |
+      <localfile>
+        <log_format>json</log_format>
+        <location>/tmp/packetbeat/packetbeat</location>
+      </localfile>

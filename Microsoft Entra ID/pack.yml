@@ -1,0 +1,30 @@
+id: microsoft-entra-id
+title: Microsoft Entra ID
+summary: "Entra ID Protection risk detections: confirmed compromise, open high and medium risk, leaked credentials and token anomalies, for users and service principals"
+ranges: ["202600-202699"]
+files: ["202600-entra_id_risk.xml"]
+prerequisites:
+  - kind: wazuh_module
+    text: Wazuh's ms-graph module reading resource identityProtection, relationships riskDetections and servicePrincipalRiskDetections
+    snippet: |
+      <ms-graph>
+        <enabled>yes</enabled>
+        <only_future_events>yes</only_future_events>
+        <curl_max_size>10M</curl_max_size>
+        <run_on_start>yes</run_on_start>
+        <interval>5m</interval>
+        <version>v1.0</version>
+        <api_auth>
+          <client_id>CLIENT-ID</client_id>
+          <tenant_id>TENANT-ID</tenant_id>
+          <secret_value>SECRET</secret_value>
+          <api_type>global</api_type>
+        </api_auth>
+        <resource>
+          <name>identityProtection</name>
+          <relationship>riskDetections</relationship>
+          <relationship>servicePrincipalRiskDetections</relationship>
+        </resource>
+      </ms-graph>
+  - kind: other
+    text: An app registration with the Graph application permission IdentityRiskEvent.Read.All (admin consent); full detail needs Entra ID P2

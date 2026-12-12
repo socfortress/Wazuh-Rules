@@ -52,3 +52,29 @@ count only that phase's events.
 
 Requires Docker with a few GB free, `python3` and `openssl`. The image downloads its vulnerability feed
 on first boot (several GB within minutes); the script stops that and turns vulnerability detection off.
+
+## Messages from `wazuh-analysisd -t`
+
+`run_tests.sh` also compares everything `wazuh-analysisd -t` prints about the installed ruleset with
+`analysisd_known.txt`. Each line there is a message about a rule that Wazuh ignores today: stock rules whose lists the SOCFortress
+`<ruleset>` block doesn't load, a Windows Powershell rule whose parent doesn't exist, three rules that need a CDB list
+the installer doesn't install, and 50 exclusion rules that name the group `sysmon_event_7`, where Wazuh's is
+`sysmon_event7`. A message that isn't listed fails the run, and so does a listed one that is gone, so a change can't
+break a rule unseen and the file stays true. The check applies to the default image only.
+
+## Every `pack.yml`
+
+```sh
+pip install pyyaml
+python3 -I tests/check_packs.py                          # each pack.yml against the repository
+python3 -I tests/check_packs.py --ranges                 # every pack's rule ID ranges, in order
+docker create --name stock wazuh/wazuh-manager:4.14.7
+docker cp stock:/var/ossec/ruleset/rules /tmp/stock-rules && docker rm stock
+python3 -I tests/check_packs.py --stock /tmp/stock-rules # also against Wazuh's own rule IDs
+```
+
+`check_packs.py` fails when a rule or decoder file isn't listed in its folder's `pack.yml` (or isn't directly inside a
+pack folder), when two files share a name, when a rule ID is used twice or falls outside its pack's ranges, when two
+packs' ranges overlap, and when a prerequisite names a rule the pack doesn't have. With `--stock` it also fails when a
+range holds one of Wazuh's own rule IDs. CI (`.github/workflows/ci.yml`) runs it and `run_tests.sh` on every pull
+request and every push to `main`.

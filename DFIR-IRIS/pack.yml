@@ -1,0 +1,8 @@
+id: dfir-iris
+title: DFIR-IRIS
+summary: DFIR-IRIS case records collected into Wazuh
+ranges: ["200960-200969"]
+files: ["200960-dfir_iris.xml"]
+prerequisites:
+  - kind: other
+    text: DFIR-IRIS case records sent to the manager with location dfir_iris (the rule matches on the location alone)

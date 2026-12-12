@@ -1,0 +1,10 @@
+id: duo
+title: Duo
+summary: Duo authentication log entries, recorded as level 3 alerts
+ranges: ["200930-200939"]
+files: ["200930-duo.xml"]
+prerequisites:
+  - kind: other
+    text: JSON Duo authentication log entries (with timestamp and event_type fields) delivered to the Wazuh manager under the location duo_auth_logs
+  - kind: other
+    text: "Rule 100002 from the Suricata pack: these entries reach 200930 only through Wazuh's Suricata rule 86600 and 100002"

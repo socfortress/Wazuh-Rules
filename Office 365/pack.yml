@@ -1,0 +1,35 @@
+id: office-365
+title: Office 365
+summary: Business email compromise and tenant tampering (mail forwarding, app consent, admin roles, MFA, domains, DLP), plus audit operations and sign-in failures
+ranges: ["108000-108999", "202500-202599"]
+files: ["108000-office365.xml", "202500-office365_bec.xml"]
+prerequisites:
+  - kind: wazuh_module
+    rules: ["202500-202508", "202520-202542"]
+    text: Wazuh's office365 module with the Audit.Exchange, Audit.AzureActiveDirectory and Audit.General (Copilot and Purview records) subscriptions
+    snippet: |
+      <office365>
+        <enabled>yes</enabled>
+        <interval>1m</interval>
+        <curl_max_size>1M</curl_max_size>
+        <only_future_events>yes</only_future_events>
+        <api_auth>
+          <tenant_id>TENANT-ID</tenant_id>
+          <client_id>CLIENT-ID</client_id>
+          <client_secret>SECRET</client_secret>
+          <api_type>commercial</api_type>
+        </api_auth>
+        <subscriptions>
+          <subscription>Audit.AzureActiveDirectory</subscription>
+          <subscription>Audit.Exchange</subscription>
+          <subscription>Audit.SharePoint</subscription>
+          <subscription>Audit.General</subscription>
+          <subscription>DLP.All</subscription>
+        </subscriptions>
+      </office365>
+  - kind: wazuh_module
+    rules: ["202510-202512"]
+    text: The office365 module's DLP.All subscription
+  - kind: wazuh_module
+    rules: ["108000-108152"]
+    text: A command wodle on the manager running this folder's office_365.py with --contentTypes, --hours, --tenantId, --clientId and --clientSecret (events at location office_365)
