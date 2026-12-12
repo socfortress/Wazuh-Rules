@@ -236,7 +236,7 @@ main() {
     # Confirmation prompt unless skipped
     if [[ "$SKIP_CONFIRMATION" != "true" ]]; then
         while true; do
-            read -p "Do you wish to configure Wazuh with the SOCFortress ruleset? WARNING - This script will replace all of your current custom Wazuh Rules. Please proceed with caution and it is recommended to manually back up your rules... continue? (y/n) " yn
+            read -p "Do you wish to configure Wazuh with the SOCFortress ruleset? WARNING - Files in /var/ossec/etc/rules with the same name as a SOCFortress file will be replaced, and where one of your rules has the same ID as a SOCFortress rule, Wazuh 4.5 and later silently drop one of the two (older versions fail to start). Back up your rules first... continue? (y/n) " yn
             case $yn in
                 [Yy]* ) break;;
                 [Nn]* ) exit;;

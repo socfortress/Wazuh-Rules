@@ -133,7 +133,7 @@ Wazuh-Manager Version 4.x Required.
 
 _You can either manually download the .xml rule files onto your Wazuh Manager or make use of our wazuh_socfortress_rules.sh script_
 
-> :warning: **USE AT OWN RISK**: If you already have custom rules built out, there is a good chance duplicate Rule IDs will exists. This will casue the Wazuh-Manager service to fail! Ensure there are no conflicting Rule IDs and your custom rules are backed up prior to running the wazuh_socfortress_rules.sh script!
+> :warning: **Check your rule IDs first.** A custom rule that uses the same ID as one of ours doesn't stop the manager on Wazuh 4.5 and later: Wazuh logs warning 7612 ("Only the first occurrence will be considered") and drops whichever of the two rules loads second (Wazuh's own rules load first, then the files in `etc/rules` in name order). One of the two rules stops detecting, and nothing else shows it. Older versions (4.2, for one) refuse to start instead. Each folder's `pack.yml` lists the rule ID ranges its rules use. The script also replaces any file in `etc/rules` with the same name as one of ours, so back up `/var/ossec/etc/rules` before you run it.
 
 
 1. Become Root User
