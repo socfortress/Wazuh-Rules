@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
-(204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622) and the Sysmon Event 29 rules
-(109212, 128101-128114), injected into a throwaway manager by run_tests.sh.
+(204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622), the OpenCTI rules
+(100623-100625) and the Sysmon Event 29 rules (109212, 128101-128114), injected into a throwaway manager by
+run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
 rule, and controls must stay on the stock or SOCFortress rule they ended on before. Events go through analysisd's
@@ -1314,6 +1315,79 @@ def windows_sigma():
     ]
 
 
+# ---------------------------------------------------------------------------------------------------
+# OpenCTI (100623-100625): the events OpenCTI/custom-opencti.py writes to analysisd's queue
+# ---------------------------------------------------------------------------------------------------
+
+# An agent's alert. custom-opencti.py sends the manager's own alerts from location "opencti", without the agent part.
+OPENCTI_AGENT = "[001] (ws01) 10.0.5.21->opencti"
+OPENCTI_SHA256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+
+
+def opencti_event(body, location=OPENCTI_AGENT):
+    return {"kind": "text", "location": location, "event": json.dumps(body)}
+
+
+def opencti_match(entity_type, observable, labels=2, **fields):
+    """custom-opencti.py's event for an observable OpenCTI knows, shaped as OpenCTI 6 and 7 answer its query: labels
+    and markings are plain lists."""
+    node = {"id": "0e5e40ee-2ad3-4fc3-a9c6-a75869ea3c2e",
+            "standard_id": "%s--40ca963a-056c-577b-b5e6-c88c30e7da75" % entity_type.lower(),
+            "entity_type": entity_type,
+            "parent_types": ["Basic-Object", "Stix-Object", "Stix-Core-Object", "Stix-Cyber-Observable"],
+            "spec_version": "2.1", "created_at": "2026-11-02T08:15:01.499Z", "updated_at": "2026-11-02T08:15:04.019Z",
+            "createdBy": {"id": "34c3f0f7-3087-45b5-9c6f-7dfb6916c352", "entity_type": "Organization",
+                          "identity_class": "organization", "name": "AlienVault", "description": None,
+                          "objectLabel": [], "x_opencti_reliability": None},
+            "objectMarking": [{"id": "fbfa1fc1-26e8-4058-a699-8db1811dfeed", "entity_type": "Marking-Definition",
+                               "definition_type": "TLP", "definition": "TLP:CLEAR", "x_opencti_order": 1,
+                               "x_opencti_color": "#ffffff"}],
+            "objectLabel": [{"id": "d4323e8a-171e-42b1-a205-%012d" % i, "value": "label %d" % i, "color": "#ff7396"}
+                            for i in range(labels)],
+            "externalReferences": {"edges": []}, "observable_value": observable, "x_opencti_description": None,
+            "x_opencti_score": 80,
+            "indicators": {"edges": [{"node": {"id": "766340ed-4d34-48de-b65c-38f668534435",
+                                               "pattern": "[%s:value = '%s']" % (entity_type.lower(), observable),
+                                               "pattern_type": "stix"}}]},
+            "importFiles": {"edges": []}}
+    if entity_type != "StixFile":
+        node["value"] = observable
+    node.update(fields)
+    return {"opencti": node, "integration": "opencti"}
+
+
+def opencti():
+    domain = opencti_match("Domain-Name", "zu4f.top")
+    sha256 = [{"algorithm": "SHA-256", "hash": OPENCTI_SHA256}]
+    return [
+        ("OpenCTI knows a domain (Sysmon 22)", opencti_event(domain), "100625", 12),
+        ("OpenCTI knows an IPv4 address (Sysmon 3)",
+         opencti_event(opencti_match("IPv4-Addr", "203.0.113.77")), "100625", 12),
+        ("OpenCTI knows a file by its SHA-256 (Sysmon 1, FIM)",
+         opencti_event(opencti_match("StixFile", OPENCTI_SHA256, hashes=sha256, name=None, size=None)), "100625", 12),
+        # By default Wazuh decodes at most 256 fields of an event. Older copies of the script also sent every label again
+        # as three more fields, and "integration" after them: an observable with about 75 labels raised no alert.
+        ("OpenCTI knows a domain with 100 labels",
+         opencti_event(opencti_match("Domain-Name", "a.zu4f.top", labels=100)), "100625", 12),
+        ("match for the manager's own alert", opencti_event(opencti_match("Domain-Name", "b.zu4f.top"), "opencti"),
+         "100625", 12),
+        ("match for an agent without an address",
+         opencti_event(opencti_match("Domain-Name", "c.zu4f.top"), "[002] (ws02) any->opencti"), "100625", 12),
+        ("OpenCTI API unreachable",
+         opencti_event({"opencti": {"error": "Connection Error to OpenCTI API"}, "integration": "opencti"}), "100624", 5),
+        ("OpenCTI refused the call", opencti_event({"opencti": {
+            "error": "OpenCTI API refused the call: AUTH_REQUIRED: You must be logged in to do this."},
+            "integration": "opencti"}), "100624", 5),
+        ("OpenCTI event with neither a match nor an error",
+         opencti_event({"opencti": {"entity_type": "Domain-Name"}, "integration": "opencti"}), "100623", 10),
+        ("near miss: an OpenCTI answer without the integration field", opencti_event({"opencti": domain["opencti"]}),
+         "none", None),
+        ("control: a MISP match stays 100622", opencti_event({"misp": {
+            "event_id": "179", "category": "Network activity", "value": "zu4f.top", "type": "domain"},
+            "integration": "misp"}, "[001] (ws01) 10.0.5.21->misp"), "100622", 12),
+    ]
+
+
 def phases():
     aws_main, aws_burst, aws_sweep, aws_dryrun = aws()
     gh_main, gh_clones = github()
@@ -1341,6 +1415,7 @@ def phases():
         ("nemesiis_host", nemesiis_host()),
         ("nemesiis_sequence", nemesiis_sequence()),
         ("windows_sigma", windows_sigma()),
+        ("opencti", opencti()),
     ]
 
 
@@ -1391,7 +1466,8 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "Microsoft Entra ID/202600-entra_id_risk.xml", "Claude Desktop/202700-claude_desktop.xml",
               "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml", "MISP/100620-misp.xml",
               "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",
-              "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml"]
+              "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml",
+              "OpenCTI/100623-opencti.xml"]
 
 
 def rule_ids():
@@ -1414,7 +1490,7 @@ def verdict(want, level, r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP and Sysmon Event 29 rule tests (run by run_tests.sh)")
+    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP, OpenCTI and Sysmon Event 29 rule tests (run by run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")
