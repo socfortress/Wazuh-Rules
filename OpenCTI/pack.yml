@@ -1,0 +1,20 @@
+id: opencti
+title: OpenCTI
+summary: Hashes, public IPs and DNS names from Sysmon and FIM alerts that OpenCTI holds as observables, and failed calls to the OpenCTI API
+ranges: ["100623-100625"]
+files: ["100623-opencti.xml"]
+prerequisites:
+  - kind: integration
+    text: custom-opencti and custom-opencti.py in /var/ossec/integrations, edited with the OpenCTI GraphQL URL and an API token, and an <integration> block in the manager's ossec.conf
+    snippet: |
+      <integration>
+        <name>custom-opencti</name>
+        <group>sysmon_event1,sysmon_event3,sysmon_event6,sysmon_event7,sysmon_event_15,sysmon_event_22,syscheck</group>
+        <alert_format>json</alert_format>
+      </integration>
+  - kind: sysmon
+    text: "Sysmon on Windows (events 1, 3, 6, 7, 15, 22, with SHA256 in HashAlgorithms) or Sysmon for Linux (event 3): the hashes, public IPs and DNS names OpenCTI is asked about"
+  - kind: other
+    text: "Rules raising those Sysmon events to alerts (level 3 or more) in the listed groups, as the Windows_Sysmon and Sysmon Linux packs do: Wazuh's stock Sysmon rules keep them at level 0"
+  - kind: wazuh_module
+    text: "File integrity monitoring (syscheck) on the agents: the SHA256 of each file it reports as added is also looked up in OpenCTI"

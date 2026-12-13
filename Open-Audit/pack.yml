@@ -1,0 +1,8 @@
+id: open-audit
+title: Open-AudIT
+summary: "Open-AudIT device inventory records: system, hardware, software, services, users and network"
+ranges: ["400200-400299"]
+files: ["400200-open-audit.xml"]
+prerequisites:
+  - kind: other
+    text: Open-AudIT audit results sent to Wazuh as JSON, one record per item

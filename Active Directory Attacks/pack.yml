@@ -1,0 +1,15 @@
+id: active-directory-attacks
+title: Active Directory Attacks
+summary: Kerberoasting, AS-REP roasting and DCSync detected from the domain controllers' Security log
+ranges: ["202100-202199"]
+files: ["202100-ad_kerberos_dcsync.xml"]
+prerequisites:
+  - kind: windows_audit
+    rules: ["202100-202102"]
+    text: Success auditing of Kerberos Service Ticket Operations (4769) on every domain controller (Default Domain Controllers Policy; dc_audit_policy.ps1 checks it)
+  - kind: windows_audit
+    rules: ["202103"]
+    text: Success auditing of Kerberos Authentication Service (4768) on every domain controller (Default Domain Controllers Policy; dc_audit_policy.ps1 checks it)
+  - kind: windows_audit
+    rules: ["202104-202105"]
+    text: Success auditing of Directory Service Access (4662) on every domain controller, and an audit (SACL) entry on the domain root for the three replication rights

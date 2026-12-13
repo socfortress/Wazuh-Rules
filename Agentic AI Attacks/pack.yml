@@ -1,0 +1,36 @@
+id: agentic-ai-attacks
+title: Agentic AI Attacks
+summary: AI agent attack frameworks (ARTEX, PentAGI, HexStrike, Strix and others) in Sysmon, web access logs, Suricata, YARA and AWS CloudTrail
+ranges: ["210000-219999"]
+files:
+  - 210000-agentic_ai_suricata.xml
+  - 210100-agentic_ai_aws.xml
+  - 210200-agentic_ai_yara.xml
+  - 211000-agentic_ai_windows.xml
+  - 212000-agentic_ai_linux.xml
+  - 213000-agentic_ai_web.xml
+prerequisites:
+  - kind: sysmon
+    rules: ["211000-211234"]
+    text: Sysmon on Windows endpoints with its events reaching Wazuh (Events 1, 11, 13, 22); file and DNS rules see only what the Sysmon config includes
+  - kind: other
+    rules: ["212000-212343"]
+    text: The Sysmon for Linux pack deployed first (its decoder and rules 200151, 200155), with Sysmon for Linux on the endpoints logging Events 1 and 11
+  - kind: agent_localfile
+    rules: ["213000-213085"]
+    text: Apache or Nginx access logs (common or combined format) collected by the agent with log_format apache or syslog, read by the stock web-accesslog decoder
+  - kind: other
+    rules: ["210000-210002"]
+    text: The ThreatDefence agentic-attack-detections ruleset in Suricata 7 or 8, kept current with suricata-update
+    snippet: |
+      suricata-update add-source agentic-attack-detections https://github.com/ThreatDefence/agentic-attack-detections/releases/latest/download/agentic-attack-detections.rules
+      suricata-update
+  - kind: agent_localfile
+    rules: ["210000-210002"]
+    text: Suricata's eve.json collected by the agent, as in the SOCFortress Suricata setup (Suricata folder)
+  - kind: wazuh_module
+    rules: ["210100-210111"]
+    text: CloudTrail collected by the Wazuh AWS module (aws-s3)
+  - kind: other
+    rules: ["210200-210201"]
+    text: The YARA pack's scan (yara_full_scan.sh, rule 200103) with ThreatDefence's YARA rules in /usr/share/yara/yara_base_ruleset_compiled.yar and the -m flag kept

@@ -1,0 +1,8 @@
+id: dnstwist
+title: dnstwist
+summary: "dnstwist results recorded at level 3: registered look-alike domains and potential phishing sites"
+ranges: ["200920-200929"]
+files: ["200920-dnstwist.xml"]
+prerequisites:
+  - kind: other
+    text: dnstwist results sent to Wazuh at location dnstwist_registered (registered domains) and dnstwist_phishing (potential phishing); this folder ships no collector

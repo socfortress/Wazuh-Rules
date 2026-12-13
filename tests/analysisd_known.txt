@@ -1,0 +1,92 @@
+# What wazuh-analysisd -t prints today about the ruleset tests/run_tests.sh installs, on its default image
+# (wazuh/wazuh-manager:4.14.7), with the timestamps taken off. run_tests.sh fails on a message that isn't
+# listed here, and on a listed one it no longer prints: a change can't add a load problem unseen, and the
+# change that fixes one takes its lines out. Each line is a rule (or a parent) that Wazuh ignores.
+
+# Stock rules 99901-99920 (0999-malicious-ioc-rules.xml): the SOCFortress <ruleset> block in run_tests.sh doesn't
+# load Wazuh's malicious-ioc lists.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malware-hashes' could not be loaded. Rule '99901' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99902' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99903' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99904' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99905' will be ignored.
+wazuh-analysisd: WARNING: (7617): Signature ID '99905' was not found and will be ignored in the 'if_sid' option of rule '99906'.
+wazuh-analysisd: WARNING: (7619): Empty 'if_sid' value. Rule '99906' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99907' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99908' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99909' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99910' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99911' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99912' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99913' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99914' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99915' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99916' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-domains' could not be loaded. Rule '99917' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-domains' could not be loaded. Rule '99918' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99919' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-ioc/malicious-ip' could not be loaded. Rule '99920' will be ignored.
+
+# Windows Powershell: rule 100550's parent, 100535, is defined nowhere, so 100550 never loads.
+wazuh-analysisd: WARNING: (7617): Signature ID '100535' was not found and will be ignored in the 'if_sid' option of rule '100550'.
+wazuh-analysisd: WARNING: (7619): Empty 'if_sid' value. Rule '100550' will be ignored.
+
+# CDB lists that the Windows Powershell (malicious-powershell), Windows_Sysmon (common-ports) and Auditd (bash_profile)
+# folders ship, and that neither the installer nor run_tests.sh installs: these rules load only where the list is
+# installed and named in <ruleset>.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/malicious-powershell' could not be loaded. Rule '100543' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/common-ports' could not be loaded. Rule '102503' will be ignored.
+wazuh-analysisd: WARNING: (7616): List 'etc/lists/bash_profile' could not be loaded. Rule '200120' will be ignored.
+
+# Exclusion Rules: <if_group>sysmon_event_7</if_group>, but Wazuh's group for Sysmon Event 7 is sysmon_event7, so these
+# 50 exclusions never load.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900126' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900127' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900128' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900129' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900130' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900131' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900132' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900133' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900134' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900135' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900136' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900137' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900138' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900139' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900140' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900141' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900142' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900143' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900144' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900145' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900157' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900158' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900159' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900160' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900161' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900162' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900163' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900164' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900165' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900166' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900167' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900168' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900169' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900170' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900171' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900172' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900173' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900174' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900175' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900176' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900177' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900178' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900179' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900180' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900181' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900182' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900183' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900184' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900185' will be ignored.
+wazuh-analysisd: WARNING: (7610): Group 'sysmon_event_7' was not found. Invalid 'if_group'. Rule '900186' will be ignored.

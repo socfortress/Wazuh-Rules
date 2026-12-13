@@ -1,0 +1,96 @@
+id: windows-sysmon
+title: Windows Sysmon
+summary: Sysmon events tagged by MITRE technique, LSASS access and memory dumps, code injection, executables written to disk and Sysmon sensor failures
+ranges:
+  - 100100-100533
+  - 100539-100540
+  - 100546-100549
+  - 100560-100609
+  - 100616-100619
+  - 100626-100629
+  - 100635-100650
+  - 100652-100659
+  - 100661-101299
+  - 102000-106999
+  - 109100-109199
+  - 110000-129999
+  - 200070-200079
+  - 200600-200699
+  - 202000-202099
+files:
+  - 100100-MITRE_TECHNIQUES_FROM_SYSMON_EVENT1.xml
+  - 101101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT2.xml
+  - 102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml
+  - 106101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT7.xml
+  - 109101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT10.xml
+  - 110101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT11.xml
+  - 111101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT12.xml
+  - 112101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT13.xml
+  - 113101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT14.xml
+  - 114101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT15.xml
+  - 116101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT17.xml
+  - 117101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT18.xml
+  - 121101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT22.xml
+  - 121201-MITRE_TECHNIQUES_FROM_SYSMON_EVENT6.xml
+  - 128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml
+  - 200070-sysmon_reload.xml
+  - 202000-sysmon_lsass_dump_injection.xml
+  - sysmon_sensor_health_rules.xml
+prerequisites:
+  - kind: sysmon
+    text: Sysmon installed on each Windows endpoint; sysmon_install.ps1 in this folder installs Sysmon64 with olafhartong's sysmon-modular configuration
+  - kind: agent_query
+    text: The agent collects the Microsoft-Windows-Sysmon/Operational channel (log_format eventchannel)
+    snippet: |
+      <localfile>
+        <location>Microsoft-Windows-Sysmon/Operational</location>
+        <log_format>eventchannel</log_format>
+      </localfile>
+  - kind: sysmon
+    rules:
+      - 100101-100408
+      - 100410-100415
+      - 100506-100512
+      - "100521"
+      - 100523-100533
+      - 100539-100540
+      - 100546-100549
+      - 100560-100609
+      - 100616-100619
+      - 100626-100629
+      - 100635-100650
+      - 100652-100659
+      - 100661-101299
+      - 102101-102139
+      - 106101-106117
+      - 106120-106131
+      - 109101-109113
+      - 110101-110111
+      - 111101-111140
+      - 111147-112140
+      - "112142"
+      - 112158-117106
+    text: "A Sysmon configuration naming its filters technique_id=<ID>,technique_name=<name> (sysmon-modular style): these rules match the event's RuleName exactly"
+  - kind: sysmon
+    rules: ["202000-202005"]
+    text: A Sysmon configuration that logs Events 1, 8, 10 (LSASS as a target) and 11; these rules read the events' own fields, not their RuleName
+  - kind: sysmon
+    rules: ["128101-128114"]
+    text: Sysmon 15.0 or later with a schema 4.90+ configuration logging Event 29 under the SOCFortress configuration's RuleNames (e.g. Executable Written to Startup Folder)
+  - kind: other
+    rules: ["128101-128114"]
+    text: The Sysmon New Events pack, whose rule 109212 (every Sysmon Event 29) these rules hang on
+  - kind: cdb_list
+    rules: ["102503"]
+    text: CDB list etc/lists/common-ports (this folder's common-ports file), declared as a <list> in the manager's <ruleset>
+    snippet: |
+      <list>etc/lists/common-ports</list>
+  - kind: endpoint_script
+    rules: ["200630-200636", "200660-200666"]
+    text: The sysmon-watchdog command wodle (every 15 minutes) running sysmon_watchdog.ps1 from the agent group's shared folder, as CoPilot's Sysmon health installs it
+  - kind: endpoint_script
+    rules: ["200070", "200640-200641"]
+    text: The daily sysmon-reload command wodle running sysmon_config_reload.ps1, as CoPilot's Sysmon health installs it; it writes JSON results to active-responses.log
+  - kind: wazuh_module
+    rules: ["200070", "200630-200641", "200660-200666"]
+    text: Remote commands allowed on the agent (wazuh_command.remote_commands=1 in local_internal_options.conf) for a command wodle pushed from the manager's agent.conf

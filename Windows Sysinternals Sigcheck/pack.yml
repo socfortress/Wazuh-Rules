@@ -1,0 +1,22 @@
+id: windows-sysinternals-sigcheck
+title: Windows Sysinternals Sigcheck
+summary: Executables under C:\Users that VirusTotal engines flag, from a daily Sysinternals Sigcheck scan of their hashes
+ranges: ["100060-100069"]
+files: ["100060-win_sigcheck_rules.xml"]
+prerequisites:
+  - kind: endpoint_script
+    text: sigcheck.ps1 from this folder, placed in C:\Program Files\Sysinternals and run daily by a command wodle (tag sigcheck); it appends files with VirusTotal detections as JSON to active-responses.log
+    snippet: |
+      <wodle name="command">
+        <disabled>no</disabled>
+        <tag>sigcheck</tag>
+        <command>Powershell.exe -executionpolicy bypass -File "C:\Program Files\Sysinternals\sigcheck.ps1"</command>
+        <interval>1d</interval>
+        <ignore_output>yes</ignore_output>
+        <run_on_start>yes</run_on_start>
+        <timeout>0</timeout>
+      </wodle>
+  - kind: other
+    text: Sysinternals sigcheck.exe in C:\Program Files\Sysinternals on each endpoint, with internet access for its VirusTotal lookups (-v -vt)
+  - kind: wazuh_module
+    text: Remote commands allowed on the agent (wazuh_command.remote_commands=1 in local_internal_options.conf) for a command wodle pushed from the manager's agent.conf

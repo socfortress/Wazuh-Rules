@@ -1,0 +1,8 @@
+id: sublime
+title: Sublime Security
+summary: Phishing detected by Sublime Security in email, raised at level 12
+ranges: ["200970-200979"]
+files: ["200970-phishing.xml"]
+prerequisites:
+  - kind: other
+    text: Sublime Security alerts delivered to the Wazuh manager under the location sublime

@@ -1,0 +1,9 @@
+id: maltrail
+title: Maltrail
+summary: Maltrail sensor detections by severity, and ten high-severity detections within two minutes as a possible infection
+ranges: ["100630-100634"]
+files: ["100630-maltrail.xml"]
+decoders: ["maltrail_decoders.xml"]
+prerequisites:
+  - kind: other
+    text: Maltrail events sent as CEF syslog lines with program name CEF (the decoder's example is from an OPNsense host), received by the manager's syslog listener or read from a file by an agent

@@ -1,0 +1,13 @@
+id: cisco-secure-endpoint
+title: Cisco Secure Endpoint
+summary: Cisco Secure Endpoint quarantine and malicious-file events from the Windows event log
+ranges: ["300100-300199"]
+files: ["300100-cisco_secure_endpoint.xml"]
+prerequisites:
+  - kind: agent_query
+    text: Collect the CiscoSecureEndpoint/Events channel on Windows agents
+    snippet: |
+      <localfile>
+        <location>CiscoSecureEndpoint/Events</location>
+        <log_format>eventchannel</log_format>
+      </localfile>

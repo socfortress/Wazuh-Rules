@@ -1,0 +1,25 @@
+id: windows-chainsaw
+title: Windows Chainsaw
+summary: High and critical Sigma rule hits from Chainsaw hunts over each endpoint's own Windows event logs
+ranges: ["200000-200059"]
+files: ["200001-windows_chainsaw_rules.xml", "200050-chainsaw_sigma_rules.xml"]
+prerequisites:
+  - kind: endpoint_script
+    rules: ["200050-200056"]
+    text: chainsaw.ps1 from this folder, placed in C:\Program Files\socfortress and run by a command wodle (tag windows_chainsaw); it appends Chainsaw's Sigma hits as JSON to active-responses.log
+    snippet: |
+      <wodle name="command">
+        <disabled>no</disabled>
+        <tag>windows_chainsaw</tag>
+        <command>Powershell.exe -executionpolicy bypass -File "C:\Program Files\socfortress\chainsaw.ps1"</command>
+        <interval>24h</interval>
+        <ignore_output>yes</ignore_output>
+        <run_on_start>yes</run_on_start>
+        <timeout>0</timeout>
+      </wodle>
+  - kind: other
+    rules: ["200050-200056"]
+    text: Chainsaw v2 (chainsaw.exe and mappings\sigma-event-logs-all.yml) in C:\Program Files\socfortress\chainsaw, and Git for Windows so the script can clone SigmaHQ's rules
+  - kind: wazuh_module
+    rules: ["200050-200056"]
+    text: Remote commands allowed on the agent (wazuh_command.remote_commands=1 in local_internal_options.conf) for a command wodle pushed from the manager's agent.conf

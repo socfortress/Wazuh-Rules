@@ -1,0 +1,15 @@
+id: trend-micro
+title: Trend Micro
+summary: Trend Micro Vision One workbench alerts pulled from its API, by severity
+ranges: ["200800-200809"]
+files: ["200800-trendmicro.xml"]
+prerequisites:
+  - kind: endpoint_script
+    text: Run trendmicro.py on a schedule on a host with a Wazuh agent; it appends Vision One workbench alerts to /tmp/trendmicro.json
+  - kind: agent_localfile
+    text: Read /tmp/trendmicro.json on that host
+    snippet: |
+      <localfile>
+        <log_format>syslog</log_format>
+        <location>/tmp/trendmicro.json</location>
+      </localfile>

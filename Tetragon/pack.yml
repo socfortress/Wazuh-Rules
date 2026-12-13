@@ -1,0 +1,11 @@
+id: tetragon
+title: Tetragon
+summary: "Linux attacker techniques in Cilium Tetragon process events: defense evasion, persistence, credential access, discovery, collection and impact"
+ranges: ["700000-700399"]
+files: ["700000-tetragon.xml"]
+prerequisites:
+  - kind: other
+    text: Cilium Tetragon on Linux hosts writing its JSON event export (process_exec, process_exit), collected by the Wazuh agent for the JSON decoder
+  - kind: other
+    rules: ["700002", "700040"]
+    text: Tetragon TracingPolicies that emit process_kprobe and process_tracepoint events (none ship in this folder)

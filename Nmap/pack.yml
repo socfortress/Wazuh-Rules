@@ -1,0 +1,12 @@
+id: nmap
+title: Nmap
+summary: Hosts and open ports found by scheduled Nmap scans that agents run against the subnets listed in the script
+ranges: ["200400-200409"]
+files: ["200400-nmap-scan_rules.xml"]
+prerequisites:
+  - kind: endpoint_script
+    text: nmap_scan.py run on each scanning agent from cron or a command wodle, with its subnets list set to the networks that agent should scan
+  - kind: other
+    text: Nmap and the python-nmap library installed on each scanning agent
+  - kind: agent_localfile
+    text: The agent reads /var/ossec/logs/active-responses.log, where the script appends each result as JSON (part of Wazuh's default Linux agent configuration)

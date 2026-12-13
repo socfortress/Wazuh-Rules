@@ -1,0 +1,10 @@
+id: pingcastle
+title: PingCastle
+summary: "PingCastle Active Directory health check results: domain scores, each risk rule found, and higher levels for risks such as DC spooler or NTLMv1"
+ranges: ["700400-700499"]
+files: ["700400-pingcastle.xml"]
+prerequisites:
+  - kind: other
+    text: A PingCastle health check report (ad_hc_<domain>.xml) on a Windows host with a Wazuh agent; findings.ps1 reads it and does not run PingCastle itself
+  - kind: endpoint_script
+    text: findings.ps1 run on a schedule after each health check, with $PingCastleXmlPath set to the report; it writes JSON lines to the agent's active-responses.log

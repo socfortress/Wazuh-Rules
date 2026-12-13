@@ -1,0 +1,8 @@
+id: socfortress-api
+title: SOCFortress Threat Intel
+summary: IoC matches from the SOCFortress Threat Intel API, with its errors (bad API key, rate limit) and knowledge base lookups
+ranges: ["200980-200989"]
+files: ["200980-socfortress.xml"]
+prerequisites:
+  - kind: integration
+    text: The custom-socfortress integration on the manager, with a SOCFortress Threat Intel API key

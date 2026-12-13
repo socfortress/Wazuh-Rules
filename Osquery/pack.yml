@@ -1,0 +1,30 @@
+id: osquery
+title: osquery
+summary: Linux attacker commands in osquery process events (Sigma auditd rules on command lines), with process and socket records at level 3
+ranges: ["200220-200289"]
+files: ["200200-osquery.xml"]
+prerequisites:
+  - kind: wazuh_module
+    text: The Wazuh osquery module (wodle osquery) on the agent, reading osqueryd's results log
+  - kind: other
+    rules: ["200222"]
+    text: osquery on the endpoint with this folder's osquery.conf, which schedules the list_processes_with_hash query
+    snippet: |
+      {
+        "options": {
+          "config_plugin": "filesystem",
+          "logger_plugin": "filesystem",
+          "utc": "true"
+        },
+        "schedule": {
+          "list_processes_with_hash": {
+            "query": "SELECT cmdline,cwd,description,name,on_disk,parent,pr.path,pgroup,pid,shell,suid,threads,pr.uid,uid_signed,username,h.sha256 FROM processes pr INNER JOIN hash AS h ON h.path = pr.path LEFT JOIN users usr ON pr.uid = usr.uid WHERE pr.cmdline !='';",
+            "interval": 3600,
+            "description": "Get the list of processes.",
+            "removed": false
+          }
+        }
+      }
+  - kind: other
+    rules: ["200221", "200223-200288"]
+    text: osquery scheduled queries named bpf_process_events or es_process_events (process events) and bpf_socket_events, with osquery's event tables enabled

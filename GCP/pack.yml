@@ -1,0 +1,25 @@
+id: gcp
+title: Google Cloud
+summary: Audit logging turned off, owner and admin grants, public buckets and datasets, open firewalls, service account keys, and Security Command Center findings
+ranges: ["202400-202499"]
+files: ["202400-gcp_audit_scc.xml"]
+prerequisites:
+  - kind: wazuh_module
+    text: Wazuh's gcp-pubsub module pulling the Pub/Sub subscription that receives the audit logs and the findings
+    snippet: |
+      <gcp-pubsub>
+        <pull_on_start>yes</pull_on_start>
+        <interval>1m</interval>
+        <project_id>PROJECT</project_id>
+        <subscription_name>SUBSCRIPTION</subscription_name>
+        <credentials_file>/var/ossec/wodles/gcloud/credentials.json</credentials_file>
+      </gcp-pubsub>
+  - kind: other
+    rules: ["202400-202409", "202416-202419", "202421-202433"]
+    text: A Cloud Logging sink (project, folder or organisation level) routing the Cloud Audit Logs to that subscription's Pub/Sub topic
+  - kind: other
+    rules: ["202418"]
+    text: ADMIN_READ Data Access audit logs turned on for apikeys.googleapis.com and included in the sink
+  - kind: other
+    rules: ["202410-202415", "202434"]
+    text: A Security Command Center notification config publishing findings to that subscription's Pub/Sub topic

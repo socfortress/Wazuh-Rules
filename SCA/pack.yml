@@ -1,0 +1,8 @@
+id: sca
+title: SCA results
+summary: Security Configuration Assessment results collected into Wazuh
+ranges: ["200910-200919"]
+files: ["200910-wazuh_sca.xml"]
+prerequisites:
+  - kind: other
+    text: SCA results sent to the manager with location wazuh_sca (the rule matches on the location alone)

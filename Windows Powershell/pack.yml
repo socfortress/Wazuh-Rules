@@ -1,0 +1,22 @@
+id: windows-powershell
+title: Windows PowerShell
+summary: PowerShell script blocks with download cradles, obfuscation, credential theft, injection, AMSI or Defender tampering, offensive tooling and remote execution
+ranges: ["100534-100538", "100541-100545", "100550-100559", "101300-101399"]
+files: ["100535-win_powershell_rules.xml"]
+prerequisites:
+  - kind: windows_audit
+    rules: ["100541-100545", "100551-100559", "101300-101349"]
+    text: Turn on PowerShell Script Block Logging (Administrative Templates > Windows Components > Windows PowerShell), which logs event 4104 with the script text
+  - kind: agent_query
+    rules: ["100536-100538", "100541-100545", "100551-100559", "101300-101349"]
+    text: The agent collects the Microsoft-Windows-PowerShell/Operational channel (log_format eventchannel)
+    snippet: |
+      <localfile>
+        <location>Microsoft-Windows-PowerShell/Operational</location>
+        <log_format>eventchannel</log_format>
+      </localfile>
+  - kind: cdb_list
+    rules: ["100543"]
+    text: CDB list etc/lists/malicious-powershell (this folder's malicious-powershell file of PowerView cmdlet names), declared as a <list> in the manager's <ruleset>
+    snippet: |
+      <list>etc/lists/malicious-powershell</list>

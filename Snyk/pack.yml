@@ -1,0 +1,27 @@
+id: snyk
+title: Snyk
+summary: Medium and high severity vulnerable packages in the Docker images on a host, from daily Snyk CLI container scans
+ranges: ["96600-96699"]
+files: ["96600-snyk_rules.xml"]
+prerequisites:
+  - kind: endpoint_script
+    text: snyk_scan.sh in /var/ossec/wodles/command on the Docker host, run every 24 hours by a command wodle in that agent group's shared agent.conf
+    snippet: |
+      <wodle name="command">
+        <disabled>no</disabled>
+        <tag>snyk-scan</tag>
+        <command>/usr/bin/bash /var/ossec/wodles/command/snyk_scan.sh</command>
+        <interval>24h</interval>
+        <ignore_output>yes</ignore_output>
+        <run_on_start>yes</run_on_start>
+        <timeout>0</timeout>
+      </wodle>
+  - kind: wazuh_module
+    text: Remote commands allowed on the Docker host's agent (wazuh_command.remote_commands=1 in local_internal_options.conf), so the shared command wodle runs
+    snippet: |
+      # Wazuh Command Module - If it should accept remote commands from the manager
+      wazuh_command.remote_commands=1
+  - kind: other
+    text: The Snyk CLI binary at /opt/snyk/snyk-linux, authenticated to a Snyk account, and jq, installed on the Docker host
+  - kind: agent_localfile
+    text: The agent reads /var/ossec/logs/active-responses.log, where the script appends each finding as JSON (part of Wazuh's default Linux agent configuration)

@@ -1,0 +1,14 @@
+id: office-defender
+title: Microsoft Defender for Endpoint
+summary: Defender for Endpoint alerts by severity, and its indicators, machine health, recommendations, exposure score, software and vulnerabilities, read from its API
+ranges: ["109000-109099"]
+files: ["109000-microsoft_defender.xml"]
+prerequisites:
+  - kind: endpoint_script
+    rules: ["109000-109005", "109010"]
+    text: defender_for_endpoint_alerts.py (alerts, indicators) run from cron on the manager or a Linux agent, with the app's tenant ID, app ID and secret filled in
+  - kind: endpoint_script
+    rules: ["109000", "109011-109016"]
+    text: defender_for_endpoint_non_alert.py (machines, domain, recommendations, exposure score, software, vulnerabilities) run from cron on the same host, with tenant ID, app ID, secret and domain filled in
+  - kind: other
+    text: An Entra ID app registration with a client secret and application permissions on the Microsoft Defender for Endpoint API for the data the scripts read

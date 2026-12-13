@@ -1,0 +1,81 @@
+id: endpoint-threats
+title: Endpoint Threats
+summary: Attacker techniques, exploited server software and named malware or supply-chain campaigns on Windows and Linux, from Sysmon, Windows logs and auditd
+ranges: ["203000-203999"]
+files: ["203000-endpoint_threats_windows.xml", "203300-endpoint_threats_linux.xml"]
+prerequisites:
+  - kind: agent_query
+    rules:
+      - 203000-203125
+      - 203140-203144
+      - 203165-203168
+      - 203180-203208
+      - 203210-203215
+      - 203217-203218
+      - "203220"
+      - 203222-203250
+      - 203252-203255
+    text: Sysmon on Windows endpoints, with the agent collecting its Microsoft-Windows-Sysmon/Operational channel (log_format eventchannel)
+    snippet: |
+      <localfile>
+        <location>Microsoft-Windows-Sysmon/Operational</location>
+        <log_format>eventchannel</log_format>
+      </localfile>
+  - kind: sysmon
+    rules:
+      - 203055-203125
+      - 203180-203181
+      - "203187"
+      - "203191"
+      - "203201"
+      - "203222"
+      - "203226"
+      - "203228"
+      - 203237-203238
+      - "203252"
+      - "203255"
+    text: The eight Sysmon rule groups in README.md ("Endpoint Threats files", registry, network, image loads, process access, streams, drivers, pipes), schema 4.22 or later
+  - kind: agent_query
+    rules: ["203170-203179", "203209", "203216", "203219", "203221", "203251"]
+    text: The Microsoft-Windows-PowerShell/Operational channel collected by the agent (log_format eventchannel)
+    snippet: |
+      <localfile>
+        <location>Microsoft-Windows-PowerShell/Operational</location>
+        <log_format>eventchannel</log_format>
+      </localfile>
+  - kind: windows_audit
+    rules: ["203170-203179", "203209", "203216", "203219", "203221", "203251"]
+    text: PowerShell Script Block Logging (Administrative Templates > Windows Components > Windows PowerShell), event 4104
+  - kind: windows_audit
+    rules: ["203130-203139"]
+    text: "Advanced Audit Policy, Object Access: Other Object Access Events (4698, scheduled task registered)"
+  - kind: windows_audit
+    rules: ["203152"]
+    text: "Advanced Audit Policy, Policy Change: Authorization Policy Change (4704)"
+  - kind: windows_audit
+    rules: ["203151"]
+    text: "Advanced Audit Policy, Account Management: User Account Management (4781)"
+  - kind: windows_audit
+    rules: ["203154"]
+    text: "Advanced Audit Policy, Object Access: Detailed File Share (5145), with 5145 let through the agent's Security query"
+  - kind: windows_audit
+    rules: ["203155"]
+    text: "Advanced Audit Policy, Object Access: Filtering Platform Connection, Failure (5157), with 5157 let through the agent's Security query"
+  - kind: other
+    rules: ["203160-203164"]
+    text: A SQL Server Audit written TO APPLICATION_LOG that audits server role changes, database drops, audit changes and EXECUTE (event 33205)
+  - kind: other
+    rules: ["203300-203308"]
+    text: "The auditd pack (Auditd folder): its decoders and rules 200110, 200111, with the stock auditd decoders and rules excluded in the manager's <ruleset>"
+  - kind: agent_localfile
+    rules: ["203300-203308"]
+    text: /var/log/audit/audit.log collected by the agent with log_format syslog, so each record (EXECVE, SYSCALL) arrives on its own
+  - kind: other
+    rules: ["203300-203308"]
+    text: An auditd rule logging every program start (execve), for example in /etc/audit/rules.d/exec.rules
+    snippet: |
+      -a always,exit -F arch=b64 -S execve -k exec
+      -a always,exit -F arch=b32 -S execve -k exec
+review_by:
+  - group: endpoint_threats_campaign
+    date: 2027-06-01

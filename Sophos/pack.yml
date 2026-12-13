@@ -1,0 +1,17 @@
+id: sophos
+title: Sophos
+summary: Sophos Central alerts by severity, plus Sophos endpoint health and inventory records
+ranges: ["200700-200799"]
+files: ["200700-sophos.xml"]
+prerequisites:
+  - kind: other
+    rules: ["200700-200703"]
+    text: The Sophos Central SIEM Integration script (github.com/sophos/Sophos-Central-SIEM-Integration) writing alerts as JSON to a file
+  - kind: agent_localfile
+    rules: ["200700-200703"]
+    text: Read the integration's JSON output file with log_format json
+    snippet: |
+      <localfile>
+        <log_format>json</log_format>
+        <location>/opt/Sophos-Central-SIEM-Integration/log/result.json</location>
+      </localfile>

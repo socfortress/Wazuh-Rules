@@ -1,0 +1,8 @@
+id: beelzebub
+title: Beelzebub
+summary: Commands an attacker types in an interactive SSH session on a Beelzebub honeypot
+ranges: ["100660"]
+files: ["100660-beelzebub.xml"]
+prerequisites:
+  - kind: agent_localfile
+    text: The agent on the honeypot host reads Beelzebub's JSON log, the file set by core.logging.logsPath in beelzebub.yaml (log_format json)

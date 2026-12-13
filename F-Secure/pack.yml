@@ -1,0 +1,8 @@
+id: f-secure
+title: F-Secure EPP
+summary: F-Secure EPP malware detections, blocked web access and blocked applications from the Windows event log
+ranges: ["200450-200459"]
+files: ["200450-f-secure-epp_rules.xml"]
+prerequisites:
+  - kind: agent_query
+    text: Collect the F-Secure Ultralight SDK provider's events from the Windows event log (eventchannel)

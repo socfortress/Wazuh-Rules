@@ -1,0 +1,8 @@
+id: falco
+title: Falco
+summary: Falco runtime security alerts from Linux and container hosts, recorded at level 3 with the name of the Falco rule that fired
+ranges: ["200360-200369"]
+files: ["200360-docker_falco_rules.xml"]
+prerequisites:
+  - kind: other
+    text: "Falco on the Linux or container host with JSON output (json_output: true), its alert lines collected by the Wazuh agent for the JSON decoder"

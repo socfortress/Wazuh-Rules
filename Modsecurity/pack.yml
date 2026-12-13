@@ -1,0 +1,10 @@
+id: modsecurity
+title: ModSecurity
+summary: One source IP blocked by ModSecurity (HTTP 403) five times within ten minutes on an Apache web server
+ranges: ["100090-100099"]
+files: ["100099-Modsecurity.xml"]
+prerequisites:
+  - kind: other
+    text: "ModSecurity in blocking mode on Apache httpd, so denials reach Apache's error log as \"ModSecurity: Access denied with code 403\""
+  - kind: agent_localfile
+    text: The agent reads Apache's error log (log_format apache), which Wazuh's apache-errorlog decoder and stock rule 30411 parse

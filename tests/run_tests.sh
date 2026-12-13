@@ -7,7 +7,8 @@
 # 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.7) with no published ports.
 # 2. Installs every *.xml of this repository the way wazuh_socfortress_rules.sh does (flattened into etc/rules, its
 #    decoder files moved to etc/decoders) and the SOCFortress <ruleset> block, and archives every event.
-# 3. Fails if wazuh-analysisd -t prints anything about these rules.
+# 3. Fails if wazuh-analysisd -t prints anything about these rules, or anything about the whole ruleset that
+#    tests/analysisd_known.txt doesn't list (checked on the default image only).
 # 4. Runs tests/cases.py.
 #
 # Requires: docker, python3, openssl. The image's vulnerability-detection feed download is turned off before it can
@@ -16,7 +17,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
-IMAGE="wazuh/wazuh-manager:4.14.7"
+DEFAULT_IMAGE="wazuh/wazuh-manager:4.14.7"
+IMAGE="$DEFAULT_IMAGE"
 KEEP=0
 PHASES=()
 PYTHON="${PYTHON:-python3}"
@@ -28,7 +30,7 @@ while [ $# -gt 0 ]; do
     --image) IMAGE="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     --phase) PHASES+=(--phase "$2"); shift 2 ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -37,8 +39,9 @@ command -v docker >/dev/null && command -v openssl >/dev/null || { echo "docker 
 NAME="wazuh-rules-test-$$"
 API_PW="Tst$(openssl rand -hex 12)a.A1*"   # the manager image wants upper, lower, digit and symbol characters
 STAGE="$(mktemp -d)"
+WORK="$(mktemp -d)"
 cleanup() {
-  rm -rf "$STAGE"
+  rm -rf "$STAGE" "$WORK"
   if [ "$KEEP" -eq 1 ]; then echo "[*] keeping container $NAME (remove with: docker rm -fv $NAME)"; else docker rm -fv "$NAME" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
@@ -122,6 +125,24 @@ echo "[*] wazuh-analysisd -t: messages about these rules (expect none)"
 in_c sh -c '/var/ossec/bin/wazuh-analysisd -t > /tmp/analysisd-t.log 2>&1' || { in_c cat /tmp/analysisd-t.log; exit 1; }
 if in_c grep -E "$RULES_RE" /tmp/analysisd-t.log; then echo "analysisd reported problems with these rules" >&2; exit 1; fi
 echo "    (none)"
+
+echo "[*] wazuh-analysisd -t: messages about the whole ruleset that tests/analysisd_known.txt doesn't list (expect none)"
+# Messages about the host rather than the ruleset are left out: GitHub's runners don't let analysisd raise its file
+# descriptor limit, Docker Desktop does.
+HOST_RE='Could not set resource limit for file descriptors'
+in_c cat /tmp/analysisd-t.log | { grep -E 'WARNING|ERROR|CRITICAL' || true; } | { grep -vE "$HOST_RE" || true; } \
+  | sed -E 's#^[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:]{8} ##' | LC_ALL=C sort -u > "$WORK/now"
+{ grep -vE '^(#|$)' "$HERE/analysisd_known.txt" || true; } | LC_ALL=C sort -u > "$WORK/known"
+NEW="$(LC_ALL=C comm -23 "$WORK/now" "$WORK/known")"
+GONE="$(LC_ALL=C comm -13 "$WORK/now" "$WORK/known")"
+[ -z "$NEW" ] || printf '%s\n' "new (fix them, or list them in tests/analysisd_known.txt):" "$NEW"
+[ -z "$GONE" ] || printf '%s\n' "no longer printed (take them out of tests/analysisd_known.txt):" "$GONE"
+if [ -n "$NEW$GONE" ]; then
+  if [ "$IMAGE" = "$DEFAULT_IMAGE" ]; then echo "analysisd's messages changed" >&2; exit 1; fi
+  echo "    (not enforced: tests/analysisd_known.txt is for $DEFAULT_IMAGE)"
+else
+  echo "    (none)"
+fi
 in_c sh -c ': > /var/ossec/logs/ossec.log; /var/ossec/bin/wazuh-control restart >/dev/null 2>&1' || true
 wait_analysisd
 

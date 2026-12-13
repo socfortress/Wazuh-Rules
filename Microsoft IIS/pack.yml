@@ -1,0 +1,56 @@
+id: microsoft-iis
+title: Microsoft IIS
+summary: NemesIIS (CVE-2026-142748) exploitation and follow-on activity on IIS and ASP.NET servers
+ranges: ["204000-204099"]
+files: ["204000-iis_nemesiis.xml"]
+prerequisites:
+  - kind: agent_localfile
+    rules: ["204000-204002"]
+    text: Collect each IIS site's W3C log (log_format iis)
+    snippet: |
+      <localfile>
+        <location>C:\inetpub\logs\LogFiles\W3SVC1\u_ex*.log</location>
+        <log_format>iis</log_format>
+      </localfile>
+  - kind: agent_query
+    rules: ["204010-204040"]
+    text: The agent collects the Microsoft-Windows-Sysmon/Operational channel (log_format eventchannel)
+    snippet: |
+      <localfile>
+        <location>Microsoft-Windows-Sysmon/Operational</location>
+        <log_format>eventchannel</log_format>
+      </localfile>
+  - kind: sysmon
+    rules: ["204030-204034"]
+    text: Sysmon FileCreate rule group "NemesIIS files" (schema 4.22 or later)
+    snippet: |
+      <RuleGroup name="NemesIIS files" groupRelation="or">
+        <FileCreate onmatch="include">
+          <TargetFilename condition="contains">\_vti_</TargetFilename>
+          <TargetFilename condition="end with">\ProgramData\winsvc.exe</TargetFilename>
+          <TargetFilename condition="contains">\ProgramData\netsvc\</TargetFilename>
+          <TargetFilename condition="end with">\Windows\Temp\svchost.exe</TargetFilename>
+          <TargetFilename condition="begin with">C:\Windows\Temp\o_</TargetFilename>
+          <TargetFilename condition="contains">\EdgeComponentStaging\</TargetFilename>
+          <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+          <Rule groupRelation="and">
+            <Image condition="end with">\w3wp.exe</Image>
+            <TargetFilename condition="end with any">.aspx;.ashx;.asmx;.asax;.ascx;.asp;.cshtml;.vbhtml;.svc;.soap;.rem;.exe;.scr;.ps1;.bat;.cmd;.vbs;.vbe;.hta;.b64</TargetFilename>
+          </Rule>
+          <Rule groupRelation="and">
+            <Image condition="end with any">\cmd.exe;\powershell.exe;\pwsh.exe;\certutil.exe;\bitsadmin.exe;\curl.exe</Image>
+            <TargetFilename condition="contains any">\inetpub\;\wwwroot\;\aspnet_client\</TargetFilename>
+          </Rule>
+        </FileCreate>
+      </RuleGroup>
+  - kind: windows_audit
+    rules: ["204050"]
+    text: File System auditing, a SACL on the ASP.NET administration pages, 4663 let through the agent's Security query
+    snippet: |
+      auditpol /set /subcategory:"File System" /success:enable
+  - kind: windows_audit
+    rules: ["204051-204052"]
+    text: "Object Access: Other Object Access Events auditing (4698, scheduled task created)"
+review_by:
+  - group: nemesiis_campaign
+    date: 2027-06-01

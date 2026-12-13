@@ -1,0 +1,12 @@
+id: healthcheck
+title: Healthcheck
+summary: SOCFortress healthcheck results and Wazuh indexer cluster log messages at INFO, WARN and ERROR
+ranges: ["200990-200999"]
+files: ["200990-healthcheck.xml"]
+prerequisites:
+  - kind: other
+    rules: ["200990-200993"]
+    text: "SOCFortress healthcheck results as JSON with \"integration\": \"socfortress_healthcheck\" and current_status"
+  - kind: agent_localfile
+    rules: ["200994-200996"]
+    text: Read each Wazuh indexer node's JSON server log (log_format json)

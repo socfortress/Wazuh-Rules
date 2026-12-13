@@ -1,0 +1,8 @@
+id: wazuh-inventory
+title: Wazuh inventory
+summary: Wazuh inventory records collected into Wazuh
+ranges: ["200900-200909"]
+files: ["200900-wazuh_inventory.xml"]
+prerequisites:
+  - kind: other
+    text: Inventory records sent to the manager with location wazuh_inventory (the rule matches on the location alone)

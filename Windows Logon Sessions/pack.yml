@@ -1,0 +1,22 @@
+id: windows-logon-sessions
+title: Windows Logon Sessions
+summary: Hourly snapshot of each Windows endpoint's active logon sessions and their processes, from Sysinternals LogonSessions
+ranges: ["100070-100079"]
+files: ["100070-win_logonsessions_rules.xml"]
+prerequisites:
+  - kind: endpoint_script
+    text: logonsessions.ps1 from this folder, placed in C:\Program Files\Sysinternals and run hourly by a command wodle (tag logonsessions); it appends logonsessions' rows as JSON to active-responses.log
+    snippet: |
+      <wodle name="command">
+        <disabled>no</disabled>
+        <tag>logonsessions</tag>
+        <command>Powershell.exe -executionpolicy bypass -File "C:\Program Files\Sysinternals\logonsessions.ps1"</command>
+        <interval>1h</interval>
+        <ignore_output>yes</ignore_output>
+        <run_on_start>yes</run_on_start>
+        <timeout>0</timeout>
+      </wodle>
+  - kind: other
+    text: Sysinternals logonsessions.exe in C:\Program Files\Sysinternals on each endpoint
+  - kind: wazuh_module
+    text: Remote commands allowed on the agent (wazuh_command.remote_commands=1 in local_internal_options.conf) for a command wodle pushed from the manager's agent.conf

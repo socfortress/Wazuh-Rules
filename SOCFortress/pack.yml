@@ -1,0 +1,12 @@
+id: socfortress
+title: SOCFortress additions
+summary: ETW tampering (Remove-EtwTraceProvider, Set-EtwTraceProvider, logman update) in PowerShell and process creation
+ranges: ["800100-800199"]
+files: ["800100-socfortress_added.xml"]
+prerequisites:
+  - kind: windows_audit
+    rules: ["800100"]
+    text: PowerShell script block logging (Event 4104, Microsoft-Windows-PowerShell/Operational); the parent rule 100541 is in the Windows Powershell pack
+  - kind: sysmon
+    rules: ["800101"]
+    text: Sysmon process creation events tagged technique_id=T1059 by the SOCFortress Sysmon configuration; the parent rule 100127 is in the Windows Sysmon pack
