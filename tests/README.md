@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, Sysmon Event 29)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, Sysmon Event 29)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -14,6 +14,7 @@ manager.
 | `Microsoft Entra ID/202600-entra_id_risk.xml` | 202600-202604 |
 | `Claude Desktop/202700-claude_desktop.xml` | 202700-202717 |
 | `Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml` | 128101-128114 (and their parent, 109212) |
+| `MISP/100620-misp.xml` | 100620-100622 |
 | `Endpoint Threats/203000-endpoint_threats_windows.xml` | 203000-203255 |
 | `Endpoint Threats/203300-endpoint_threats_linux.xml` | 203300-203308 |
 | `Microsoft IIS/204000-iis_nemesiis.xml` | 204000-204057 |
@@ -34,9 +35,11 @@ the aws-s3, gcp-pubsub, github, office365 and ms-graph modules send.
 Every rule above level 0 has at least one case that must end on it, at its level (`cases.py` refuses to
 run otherwise). Level-0 rules leave nothing in `archives.json` to check, so their cases expect no alert.
 Near misses must not end on the rule. Controls must stay on the rule they ended on before: stock rules
-(60602, 80253, 91311, 91700, 92400, 99836), SOCFortress rules (109210) and the Agentic AI Attacks AWS rule 210100.
+(60602, 80253, 91311, 91700, 92400, 99836), SOCFortress rules (100625, 109210) and the Agentic AI Attacks AWS rule 210100.
 The `sysmon_eid29` phase also checks that an Event 29 whose RuleName these rules don't know stays on the parent
 109212 at level 3.
+The `misp` phase sends the events `MISP/custom-misp.py` writes to analysisd's queue, from an agent's alert and from
+the manager's own, with and without the `integration` field that older copies of the script leave out.
 The `aws_denied_sweep` and `aws_dryrun_burst` phases check that the Agentic AI burst rules 210111 and 210110 still
 count refused calls to the APIs the AWS rules watch.
 The `endpoint_*` phases send each Endpoint Threats rule its Sysmon, Security, System, Application, PowerShell
