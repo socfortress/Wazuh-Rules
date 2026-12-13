@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
-(204000-204099), the Windows Sigma rules (300001-300007) and the Sysmon Event 29 rules (109212, 128101-128114),
-injected into a throwaway manager by run_tests.sh.
+(204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622) and the Sysmon Event 29 rules
+(109212, 128101-128114), injected into a throwaway manager by run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
 rule, and controls must stay on the stock or SOCFortress rule they ended on before. Events go through analysisd's
@@ -688,6 +688,44 @@ def sysmon_eid29():
 
 
 # ---------------------------------------------------------------------------------------------------
+# MISP (100620-100622): the events MISP/custom-misp.py writes to analysisd's queue
+# ---------------------------------------------------------------------------------------------------
+
+# An agent's alert. custom-misp.py sends the manager's own alerts from location "misp", without the agent part.
+MISP_AGENT = "[001] (ws01) 10.0.5.21->misp"
+
+
+def misp_event(body, location=MISP_AGENT):
+    return {"kind": "text", "location": location, "event": json.dumps(body)}
+
+
+def misp_hit(value):
+    return {"event_id": "179", "category": "Network activity", "value": value, "type": "domain"}
+
+
+def misp():
+    opencti = {"opencti": {"id": "5f1b9c3e-0000-4000-8000-000000000001", "entity_type": "Domain-Name",
+                           "observable_value": "zu4f.top", "x_opencti_score": 80}, "integration": "opencti"}
+    return [
+        ("MISP match, as custom-misp.py sends it now", misp_event({"misp": misp_hit("zu4f.top"), "integration": "misp"}),
+         "100622", 12),
+        ("MISP match, as older copies send it (no integration)", misp_event({"misp": misp_hit("a.zu4f.top")}), "100622", 12),
+        ("MISP match for the manager's own alert", misp_event({"misp": misp_hit("b.zu4f.top")}, "misp"), "100622", 12),
+        ("MISP match for an agent without an address",
+         misp_event({"misp": misp_hit("c.zu4f.top")}, "[002] (ws02) any->misp"), "100622", 12),
+        ("MISP API unreachable", misp_event({"misp": {"error": "Connection Error to MISP API"}, "integration": "misp"}),
+         "100621", 5),
+        ("MISP event with neither a match nor an error", misp_event({"misp": {"event_id": "179"}, "integration": "misp"}),
+         "100620", 10),
+        ("near miss: the same JSON read from a log file",
+         misp_event({"misp": misp_hit("d.zu4f.top")}, "/var/log/app/events.json"), "none", None),
+        ("near miss: a location that only starts with misp",
+         misp_event({"misp": misp_hit("e.zu4f.top")}, "[001] (ws01) 10.0.5.21->misp2"), "none", None),
+        ("control: an OpenCTI match stays 100625", misp_event(opencti, "[001] (ws01) 10.0.5.21->opencti"), "100625", 12),
+    ]
+
+
+# ---------------------------------------------------------------------------------------------------
 # Endpoint Threats (203000-203399)
 # ---------------------------------------------------------------------------------------------------
 
@@ -1293,6 +1331,7 @@ def phases():
         ("entra", entra()),
         ("claude_desktop", claude()),
         ("sysmon_eid29", sysmon_eid29()),
+        ("misp", misp()),
         ("endpoint_process", endpoint_process()),
         ("endpoint_sysmon_more", endpoint_sysmon_more()),
         ("endpoint_windows_logs", endpoint_windows_logs()),
@@ -1350,7 +1389,7 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "AWS/202200-amazon_aws_cloudtrail_guardduty.xml", "GitHub/202300-github_audit.xml",
               "GCP/202400-gcp_audit_scc.xml", "Office 365/202500-office365_bec.xml",
               "Microsoft Entra ID/202600-entra_id_risk.xml", "Claude Desktop/202700-claude_desktop.xml",
-              "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml",
+              "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml", "MISP/100620-misp.xml",
               "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",
               "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml"]
 
@@ -1375,7 +1414,7 @@ def verdict(want, level, r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007 and Sysmon Event 29 rule tests (run by run_tests.sh)")
+    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP and Sysmon Event 29 rule tests (run by run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")

@@ -1,6 +1,9 @@
 <group name="threat_intel,">
+ <!-- Every event custom-misp.py sends: location "misp", or "[id] (name) ip->misp" for an agent's alert. Older
+      copies of the script leave out "integration": "misp" when MISP knows the value, so the location decides. -->
  <rule id="100620" level="10">
-    <field name="integration">misp</field>
+    <decoded_as>json</decoded_as>
+    <location type="pcre2">(^|->)misp$</location>
     <description>MISPs</description>
     <group>misp,</group>
     <options>no_full_log</options>

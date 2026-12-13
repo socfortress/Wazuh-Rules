@@ -47,12 +47,12 @@ misp_apicall_headers = {"Content-Type":"application/json", "Authorization":f"{mi
 event_source = alert["rule"]["groups"][0]
 event_type = alert["rule"]["groups"][2]
 ## Regex Pattern used based on SHA256 lenght (64 characters)
-regex_file_hash = re.compile('\w{64}')
+regex_file_hash = re.compile(r'\w{64}')
 if event_source == 'windows':
     if event_type == 'sysmon_event1':
         try:
             wazuh_event_param = regex_file_hash.search(alert["data"]["win"]["eventdata"]["hashes"]).group(0)
-        except IndexError:
+        except (IndexError, AttributeError):
             sys.exit()
     elif event_type == 'sysmon_event3' and alert["data"]["win"]["eventdata"]["destinationIsIpv6"] == 'false':
         try:
@@ -63,22 +63,22 @@ if event_source == 'windows':
                 sys.exit()
         except IndexError:
             sys.exit()
-    elif event_type == 'sysmon_event3' and alert_output["data"]["win"]["eventdata"]["destinationIsIpv6"] == 'true':
+    elif event_type == 'sysmon_event3' and alert["data"]["win"]["eventdata"]["destinationIsIpv6"] == 'true':
         sys.exit()
     elif event_type == 'sysmon_event6':
         try:
             wazuh_event_param = regex_file_hash.search(alert["data"]["win"]["eventdata"]["hashes"]).group(0)
-        except IndexError:
+        except (IndexError, AttributeError):
             sys.exit()
     elif event_type == 'sysmon_event7':
         try:
             wazuh_event_param = regex_file_hash.search(alert["data"]["win"]["eventdata"]["hashes"]).group(0)
-        except IndexError:
+        except (IndexError, AttributeError):
             sys.exit()
     elif event_type == 'sysmon_event_15':
         try:
             wazuh_event_param = regex_file_hash.search(alert["data"]["win"]["eventdata"]["hashes"]).group(0)
-        except IndexError:
+        except (IndexError, AttributeError):
             sys.exit()
     elif event_type == 'sysmon_event_22':
         try:
@@ -102,6 +102,7 @@ if event_source == 'windows':
         if (misp_api_response["response"]["Attribute"]):
     # Generate Alert Output from MISP Response
             alert_output["misp"] = {}
+            alert_output["integration"] = "misp"
             alert_output["misp"]["event_id"] = misp_api_response["response"]["Attribute"][0]["event_id"]
             alert_output["misp"]["category"] = misp_api_response["response"]["Attribute"][0]["category"]
             alert_output["misp"]["value"] = misp_api_response["response"]["Attribute"][0]["value"]
@@ -128,6 +129,7 @@ elif event_source == 'linux':
                     if (misp_api_response["response"]["Attribute"]):
                 # Generate Alert Output from MISP Response
                         alert_output["misp"] = {}
+                        alert_output["integration"] = "misp"
                         alert_output["misp"]["event_id"] = misp_api_response["response"]["Attribute"][0]["event_id"]
                         alert_output["misp"]["category"] = misp_api_response["response"]["Attribute"][0]["category"]
                         alert_output["misp"]["value"] = misp_api_response["response"]["Attribute"][0]["value"]
@@ -159,6 +161,7 @@ elif event_source == 'ossec' and event_type == "syscheck_entry_added":
         if (misp_api_response["response"]["Attribute"]):
     # Generate Alert Output from MISP Response
             alert_output["misp"] = {}
+            alert_output["integration"] = "misp"
             alert_output["misp"]["event_id"] = misp_api_response["response"]["Attribute"][0]["event_id"]
             alert_output["misp"]["category"] = misp_api_response["response"]["Attribute"][0]["category"]
             alert_output["misp"]["value"] = misp_api_response["response"]["Attribute"][0]["value"]

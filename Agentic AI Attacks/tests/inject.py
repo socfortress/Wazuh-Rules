@@ -47,6 +47,13 @@ def winevt_message(system, eventdata, record_id):
     return json.dumps({"Message": s.get("message", ""), "Event": "".join(xml)})
 
 
+def archived_location(location):
+    """An integration sends an agent's event from "[001] (name) ip->location"; archives.json keeps only "location"."""
+    if location.startswith("[") and "->" in location:
+        return location.split("->", 1)[1]
+    return location
+
+
 def send(sock, queue, location, message):
     loc = location.replace("|", "||").replace(":", "|:")
     sock.send(("%s:%s:%s" % (queue, loc, message)).encode("utf-8"))
@@ -107,7 +114,7 @@ def main():
             send(sock, "f", step.get("location", "EventChannel"),
                  winevt_message(step["system"], step["eventdata"], record_id))
         else:
-            by_line[(step["event"].rstrip("\r\n"), step["location"])] = step["key"]
+            by_line[(step["event"].rstrip("\r\n"), archived_location(step["location"]))] = step["key"]
             send(sock, "1", step["location"], step["event"])
         time.sleep(0.002)  # keep the datagram queue from overflowing
 
