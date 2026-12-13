@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests the 202000-202799, Endpoint Threats, NemesIIS, Windows Sigma, MISP and Sysmon Event 29 rules (tests/README.md
-# lists their files and ranges) in a throwaway local wazuh-manager container, never a live one.
+# Tests the 202000-202799, Endpoint Threats, NemesIIS, Windows Sigma, MISP, OpenCTI and Sysmon Event 29 rules
+# (tests/README.md lists their files and ranges) in a throwaway local wazuh-manager container, never a live one.
 #
 #   bash tests/run_tests.sh [--image IMAGE] [--keep] [--phase NAME ...]
 #
@@ -23,7 +23,7 @@ KEEP=0
 PHASES=()
 PYTHON="${PYTHON:-python3}"
 # The rules under test, for the analysisd -t and runtime-warning checks.
-RULES_RE='\b(202[0-7][0-9]{2}|203[0-3][0-9]{2}|204[0-9]{3}|30000[1-7]|10062[0-2]|109212|1281[0-9]{2})\b'
+RULES_RE='\b(202[0-7][0-9]{2}|203[0-3][0-9]{2}|204[0-9]{3}|30000[1-7]|10062[0-5]|109212|1281[0-9]{2})\b'
 
 while [ $# -gt 0 ]; do
   case "$1" in

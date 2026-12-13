@@ -20,7 +20,7 @@ GraphQL is a query language for APIs and a runtime for fulfilling those queries 
 
 
 
-* OpenCTI instance up and running.
+* OpenCTI 6.0 or later, up and running. OpenCTI 5 doesn't accept the script's query.
 * OpenCTI API Token
 * Root CA used to sign OpenCTI’s digital certificate (if HTTPS enabled). 
 
@@ -180,7 +180,7 @@ ${WAZUH_PATH}/${WPYTHON_BIN} ${PYTHON_SCRIPT} "$@"
 ```
 
 
-File “custom-opencti.py”:
+File “custom-opencti.py”: [`custom-opencti.py`](custom-opencti.py) in this folder.
 
 Replace:
 
@@ -189,7 +189,11 @@ Replace:
 * “your_opencti_instance”
 * “your_opencti_token”
 
-With the right values for your OpenCTI instance. If OpenCTI is using HTTPS, the root CA used to sign the digital certificate needs to be placed in the Wazuh manager and referenced in the python script with the “verify” option in the request
+With the right values for your OpenCTI instance: its URL, ending in `/graphql`, and an API token (your profile in
+OpenCTI, “API access”). If OpenCTI uses HTTPS with a certificate the manager doesn't trust, put the root CA that signed
+it on the Wazuh manager and set `opencti_verify` to the path of its PEM file. `opencti_timeout` (10 seconds) is how
+long a lookup may take: integratord waits for each call it makes, so a lookup that never ends would hold up every
+integration.
 
 Wazuh manager config for this integration:
 
@@ -202,39 +206,27 @@ Wazuh manager config for this integration:
 ```
 
 
-Detection rules:
+Detection rules: [`100623-opencti.xml`](100623-opencti.xml) in this folder, installed with the rest of this
+repository's rules. 100623 takes every event `custom-opencti.py` sends (`integration` opencti), 100624 raises a failed
+lookup at level 5, and 100625 an observable OpenCTI knows at level 12.
 
+### Updating an older installation
 
-```
-<group name="threat_intel,">
- <rule id="100623" level="10">
-    <field name="integration">opencti</field>
-    <description>OpenCTI</description>
-    <group>opencti,</group>
-    <options>no_full_log</options>
-  </rule>
-<rule id="100624" level="5">
-    <if_sid>100623</if_sid>
-    <field name="opencti.error">\.+</field>
-    <description>OpenCTI - Error connecting to API</description>
-    <options>no_full_log</options>
-    <group>opencti,opencti_error,</group>
-  </rule>
-<rule id="100625" level="12">
-    <if_sid>100623</if_sid>
-    <field name="opencti.id">\.+</field>
-    <description>OpenCTI - IoC found in Threat Intel - $(opencti.value)</description>
-    <options>no_full_log</options>
-    <group>opencti,opencti_alert,</group>
-  </rule>
-</group>
-```
+Older copies of `custom-opencti.py` find nothing on OpenCTI 6.0 or later
+([#76](https://github.com/socfortress/Wazuh-Rules/issues/76)): they send "Bearer" twice and a query OpenCTI no longer
+accepts, then stop with a traceback, so not even 100624 fires. Copy `custom-opencti.py` again and set your OpenCTI URL
+and token in it (with or without "Bearer "), and your CA's path in `opencti_verify` if you had added one.
+
+The alert follows OpenCTI's answer: `opencti.objectLabel` and `opencti.objectMarking` are now lists, not `edges` of
+`node`s, and the labels are no longer repeated as `opencti.0.node`, `opencti.1.node`, ... Wazuh decodes at most 256
+fields of an event by default (`analysisd.decoder_order_size`), and with those copies an observable with about 75
+labels raised no alert at all.
 
 
 
 ## OpenCTI Labels Import
 
-Observables or Indicators in OpenCTI enriched with labels providing context will get their labels imported and displayed as part of the Wazuh alert. The integration will add an array with all the labels included as part of the API response.
+Observables or Indicators in OpenCTI enriched with labels providing context will get their labels imported and displayed as part of the Wazuh alert, in `opencti.objectLabel`: a list of each label's `id`, `value` and `color`.
 
 
 
@@ -308,67 +300,47 @@ Sysmon Event 22 (Windows):
             "x_opencti_aliases":"null",
             "created":"2022-02-07T01:26:25.340Z",
             "modified":"2022-02-07T23:54:15.300Z",
-            "objectLabel":{
-               "edges":[
-                  
-               ]
-            },
+            "objectLabel":[],
             "x_opencti_organization_type":"null",
             "x_opencti_reliability":"null"
          },
-         "objectMarking":{
-            "edges":[
-               {
-                  "node":{
-                     "id":"fbfa1fc1-26e8-4058-a699-8db1811dfeed",
-                     "standard_id":"marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9",
-                     "entity_type":"Marking-Definition",
-                     "definition_type":"TLP",
-                     "definition":"TLP:WHITE",
-                     "created":"2022-02-07T01:26:11.768Z",
-                     "modified":"2022-02-07T01:26:11.768Z",
-                     "x_opencti_order":1,
-                     "x_opencti_color":"#ffffff"
-                  }
-               }
-            ]
-         },
-         "objectLabel":{
-            "edges":[
-               {
-                  "node":{
-                     "id":"d4323e8a-171e-42b1-a205-446b5cee21af",
-                     "value":"cobalt strike",
-                     "color":"#ff7396"
-                  }
-               },
-               {
-                  "node":{
-                     "id":"45b71b4c-5d6e-43d7-8c4f-518077ce900a",
-                     "value":"arkime",
-                     "color":"#27c7fe"
-                  }
-               },
-               {
-                  "node":{
-                     "id":"25953660-7cca-49ea-a1c9-0be013a67698",
-                     "value":"jarm",
-                     "color":"#b2a931"
-                  }
-               },
-               {
-                  "node":{
-                     "id":"b98e31ac-a269-495d-959e-7bd8b185114c",
-                     "value":"ja3s",
-                     "color":"#17a231"
-                  }
-               }
-            ]
-         },
+         "objectMarking":[
+            {
+               "id":"fbfa1fc1-26e8-4058-a699-8db1811dfeed",
+               "standard_id":"marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9",
+               "entity_type":"Marking-Definition",
+               "definition_type":"TLP",
+               "definition":"TLP:WHITE",
+               "created":"2022-02-07T01:26:11.768Z",
+               "modified":"2022-02-07T01:26:11.768Z",
+               "x_opencti_order":1,
+               "x_opencti_color":"#ffffff"
+            }
+         ],
+         "objectLabel":[
+            {
+               "id":"d4323e8a-171e-42b1-a205-446b5cee21af",
+               "value":"cobalt strike",
+               "color":"#ff7396"
+            },
+            {
+               "id":"45b71b4c-5d6e-43d7-8c4f-518077ce900a",
+               "value":"arkime",
+               "color":"#27c7fe"
+            },
+            {
+               "id":"25953660-7cca-49ea-a1c9-0be013a67698",
+               "value":"jarm",
+               "color":"#b2a931"
+            },
+            {
+               "id":"b98e31ac-a269-495d-959e-7bd8b185114c",
+               "value":"ja3s",
+               "color":"#17a231"
+            }
+         ],
          "externalReferences":{
-            "edges":[
-               
-            ]
+            "edges":[]
          },
          "observable_value":"sazoya.com",
          "x_opencti_description":"null",
@@ -386,37 +358,7 @@ Sysmon Event 22 (Windows):
          },
          "value":"sazoya.com",
          "importFiles":{
-            "edges":[
-               
-            ]
-         },
-         "0":{
-            "node":{
-               "id":"d4323e8a-171e-42b1-a205-446b5cee21af",
-               "value":"cobalt strike",
-               "color":"#ff7396"
-            }
-         },
-         "1":{
-            "node":{
-               "id":"45b71b4c-5d6e-43d7-8c4f-518077ce900a",
-               "value":"arkime",
-               "color":"#27c7fe"
-            }
-         },
-         "2":{
-            "node":{
-               "id":"25953660-7cca-49ea-a1c9-0be013a67698",
-               "value":"jarm",
-               "color":"#b2a931"
-            }
-         },
-         "3":{
-            "node":{
-               "id":"b98e31ac-a269-495d-959e-7bd8b185114c",
-               "value":"ja3s",
-               "color":"#17a231"
-            }
+            "edges":[]
          }
       },
       "integration":"opencti"
@@ -489,53 +431,37 @@ Sysmon Event 3 (Linux):
             "x_opencti_aliases":"null",
             "created":"2022-02-07T01:26:42.389Z",
             "modified":"2022-02-07T01:26:42.389Z",
-            "objectLabel":{
-               "edges":[
-                  
-               ]
-            },
+            "objectLabel":[],
             "x_opencti_organization_type":"null",
             "x_opencti_reliability":"null"
          },
-         "objectMarking":{
-            "edges":[
-               {
-                  "node":{
-                     "id":"fbfa1fc1-26e8-4058-a699-8db1811dfeed",
-                     "standard_id":"marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9",
-                     "entity_type":"Marking-Definition",
-                     "definition_type":"TLP",
-                     "definition":"TLP:WHITE",
-                     "created":"2022-02-07T01:26:11.768Z",
-                     "modified":"2022-02-07T01:26:11.768Z",
-                     "x_opencti_order":1,
-                     "x_opencti_color":"#ffffff"
-                  }
-               }
-            ]
-         },
-         "objectLabel":{
-            "edges":[
-               {
-                  "node":{
-                     "id":"3017bda3-50a7-4fdd-a4da-8ee4f56ee016",
-                     "value":"import",
-                     "color":"#a57361"
-                  }
-               },
-               {
-                  "node":{
-                     "id":"fd8f228f-a7d1-4ed8-8007-110dd1e68146",
-                     "value":"business email compromise",
-                     "color":"#de1f03"
-                  }
-               }
-            ]
-         },
+         "objectMarking":[
+            {
+               "id":"fbfa1fc1-26e8-4058-a699-8db1811dfeed",
+               "standard_id":"marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9",
+               "entity_type":"Marking-Definition",
+               "definition_type":"TLP",
+               "definition":"TLP:WHITE",
+               "created":"2022-02-07T01:26:11.768Z",
+               "modified":"2022-02-07T01:26:11.768Z",
+               "x_opencti_order":1,
+               "x_opencti_color":"#ffffff"
+            }
+         ],
+         "objectLabel":[
+            {
+               "id":"3017bda3-50a7-4fdd-a4da-8ee4f56ee016",
+               "value":"import",
+               "color":"#a57361"
+            },
+            {
+               "id":"fd8f228f-a7d1-4ed8-8007-110dd1e68146",
+               "value":"business email compromise",
+               "color":"#de1f03"
+            }
+         ],
          "externalReferences":{
-            "edges":[
-               
-            ]
+            "edges":[]
          },
          "observable_value":"105.112.50.80",
          "x_opencti_description":"Infrastructure IPs",
@@ -553,23 +479,7 @@ Sysmon Event 3 (Linux):
          },
          "value":"105.112.50.80",
          "importFiles":{
-            "edges":[
-               
-            ]
-         },
-         "0":{
-            "node":{
-               "id":"3017bda3-50a7-4fdd-a4da-8ee4f56ee016",
-               "value":"import",
-               "color":"#a57361"
-            }
-         },
-         "1":{
-            "node":{
-               "id":"fd8f228f-a7d1-4ed8-8007-110dd1e68146",
-               "value":"business email compromise",
-               "color":"#de1f03"
-            }
+            "edges":[]
          }
       },
       "integration":"opencti"
