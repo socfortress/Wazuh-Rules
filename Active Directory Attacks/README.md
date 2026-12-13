@@ -39,6 +39,8 @@ The Wazuh agent on each domain controller must collect the Security channel (it 
   a level-3 child of 202101 for their `serviceName`.
 - 202104 fires on any non-computer account that replicates. Backup or identity products that read
   the directory with replication rights need a level-3 child of 202104 for their account, like 202105.
+  With the Windows Sigma rules installed, 300003 (level 15) takes a replication request first unless the
+  account's name starts with `MSOL_`, so such an exception needs a level-3 child of 300003 as well.
 
 ## Tests
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
-(204000-204099) and the Sysmon Event 29 rules (109212, 128101-128114), injected into a throwaway manager by
-run_tests.sh.
+(204000-204099), the Windows Sigma rules (300001-300007) and the Sysmon Event 29 rules (109212, 128101-128114),
+injected into a throwaway manager by run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
 rule, and controls must stay on the stock or SOCFortress rule they ended on before. Events go through analysisd's
@@ -347,7 +347,8 @@ def active_directory():
     cases += [
         ("4768 without pre-authentication (AS-REP roasting)", tgt("legacy_app", "0"), "202103", 12),
         ("near miss: 4768 with pre-authentication", tgt("alice", "2"), "not 2021", None),
-        ("4662 DS-Replication-Get-Changes-All by a user", dsaccess("mallory"), "202104", 14),
+        ("4662 replication by a user (Windows Sigma 300003 takes it)", dsaccess("mallory"), "300003", 15),
+        ("4662 replication by MSOL_admin (not Entra Connect's)", dsaccess("MSOL_admin"), "202104", 14),
         ("near miss: 4662 replication by a domain controller", dsaccess("DC02$"), "not 2021", None),
         ("4662 replication by Entra Connect's MSOL_ account", dsaccess("MSOL_1a2b3c4d5e6f"), "202105", 3),
         ("control: 4624 logon type 9 seclogo stays 109210", logon("9", "seclogo", "Negotiate"), "109210", 12),
@@ -1208,6 +1209,73 @@ def nemesiis_sequence():
     ]
 
 
+# ---------------------------------------------------------------------------------------------------
+# Windows Sigma Rules (300001-300007)
+# ---------------------------------------------------------------------------------------------------
+
+DOMAIN_CLASS = "19195a5b-6da0-11d0-afd3-00c04fd930c9"   # domainDNS: the domain object
+USER_CLASS = "bf967aba-0de6-11d0-a285-00aa003049e2"
+# The published sample of Microsoft-Windows-Audit-CVE event 1 (CveEventWrite) is a Warning. 300007 also takes the
+# event as Information or Error.
+AUDIT_CVE = {"providerName": "Microsoft-Windows-Audit-CVE", "providerGuid": "{85a62a0d-7e17-485f-9d4f-749a287193a6}",
+             "version": "0", "level": "3", "opcode": "0", "keywords": "0x8000000000000000", "channel": "Application"}
+OTHER_APP = {"providerName": "Contoso Agent", "providerGuid": "{00000000-0000-0000-0000-000000000000}", "version": "0",
+             "level": "3", "opcode": "0", "keywords": "0x80000000000000", "channel": "Application"}
+CONTOSO_AGENT = r"C:\Program Files\Contoso\agent.exe"
+CVE_DATA = {"cVEID": "[CVE-2020-0601] cert validation", "additionalDetails": "CA: Contoso Root"}
+
+
+def ds_change(descriptor):
+    """5136: the domain object's security descriptor set to descriptor (SDDL)."""
+    return winevt(AUDIT_CHANNEL, 5136, 14081, {
+        "opCorrelationID": "{0b7e1a2c-0000-4000-8000-000000000001}", "appCorrelationID": "-",
+        "subjectUserSid": "S-1-5-21-1-2-3-1120", "subjectUserName": "mallory", "subjectDomainName": "CONTOSO",
+        "subjectLogonId": "0x5a1c2", "dSName": "contoso.local", "dSType": "%%14676", "objectDN": "DC=contoso,DC=local",
+        "objectGUID": "{6b2d4c1e-1f1a-4c3e-9d2b-1a2b3c4d5e6f}", "objectClass": "domainDNS",
+        "attributeLDAPDisplayName": "nTSecurityDescriptor", "attributeSyntaxOID": "2.5.5.15",
+        "attributeValue": descriptor, "operationType": "%%14674"}, computer="dc01.contoso.local")
+
+
+def ds_access(object_class, mask, access):
+    """4662: an access to a directory object of this class. access is the right's message reference (%%1539 WRITE_DAC)."""
+    return winevt(AUDIT_CHANNEL, 4662, 14080, {
+        "subjectUserSid": "S-1-5-21-1-2-3-1120", "subjectUserName": "mallory", "subjectDomainName": "CONTOSO",
+        "subjectLogonId": "0x5a1c2", "objectServer": "DS", "objectType": "%{" + object_class + "}",
+        "objectName": "%{6b2d4c1e-1f1a-4c3e-9d2b-1a2b3c4d5e6f}", "operationType": "Object Access", "handleId": "0x0",
+        "accessList": access + "\r\n\t\t\t\t", "accessMask": mask, "properties": access + "\r\n\t\t{" + object_class + "}",
+        "additionalInfo": "-", "additionalInfo2": ""}, computer="dc01.contoso.local")
+
+
+def windows_sigma():
+    dcsync_right = "O:DAG:DAD:AI(OA;;CR;1131f6aa-9c07-11d1-f79f-00c04fc2dcd2;;S-1-5-21-1-2-3-1120)(A;;RPWP;;;S-1-5-21-1-2-3-512)"
+    return [
+        ("5136 replication right granted on the domain object", ds_change(dcsync_right), "300001", 15),
+        ("near miss: 5136 domain ACL change without replication rights",
+         ds_change("O:DAG:DAD:AI(A;;RPWP;;;S-1-5-21-1-2-3-1120)"), "60229", 4),
+        ("4662 WRITE_DAC on the domain object", ds_access(DOMAIN_CLASS, "0x40000", "%%1539"), "300002", 15),
+        ("near miss: 4662 WRITE_DAC on a user object", ds_access(USER_CLASS, "0x40000", "%%1539"), "none", None),
+        ("near miss: 4662 READ_CONTROL on the domain object", ds_access(DOMAIN_CLASS, "0x20000", "%%1538"), "none", None),
+        ("4662 replication by a user account", dsaccess("alice"), "300003", 15),
+        ("near miss: 4662 replication by a computer account", dsaccess("DC03$"), "none", None),
+        ("near miss: 4662 replication by Entra Connect (202105)", dsaccess("MSOL_9f8e7d6c5b4a"), "202105", 3),
+        (r"4698 task \UpdatMachine", task_created(r"\UpdatMachine", exec_action(CONTOSO_AGENT)), "300004", 15),
+        (r"4698 task \SC Scheduled Scan", task_created(r"\SC Scheduled Scan", exec_action(CONTOSO_AGENT)), "300004", 15),
+        (r"4698 task \updatmachine (any case)", task_created(r"\updatmachine", exec_action(CONTOSO_AGENT)), "300004", 15),
+        (r"near miss: 4698 task \UpdatMachines", task_created(r"\UpdatMachines", exec_action(CONTOSO_AGENT)), "60228", 4),
+        ("7045 service UpdatMachine", service("UpdatMachine", CONTOSO_AGENT), "300005", 15),
+        ("7045 service SC Scheduled Scan", service("SC Scheduled Scan", CONTOSO_AGENT), "300005", 15),
+        ("7045 service WerFaultSvc", service("WerFaultSvc", r"C:\Windows\System32\WerFaultSvc.exe"), "300006", 15),
+        ("near miss: 7045 another service (stock 61138)", service("Contoso Agent", CONTOSO_AGENT), "61138", 5),
+        ("Audit-CVE event 1 (Warning)", winevt(AUDIT_CVE, 1, 0, CVE_DATA), "300007", 15),
+        ("Audit-CVE event 1 written as an Error", winevt(dict(AUDIT_CVE, level="2"), 1, 0, CVE_DATA), "300007", 15),
+        ("Audit-CVE event 1 written as Information", winevt(dict(AUDIT_CVE, level="4"), 1, 0, CVE_DATA), "300007", 15),
+        ("near miss: another provider's Application warning",
+         winevt(OTHER_APP, 1, 0, {"data": "Contoso Agent could not reach its server."}), "none", None),
+        ("control: another provider's Application error stays 60602",
+         winevt(dict(OTHER_APP, level="2"), 1, 0, {"data": "Contoso Agent stopped."}), "60602", 9),
+    ]
+
+
 def phases():
     aws_main, aws_burst, aws_sweep, aws_dryrun = aws()
     gh_main, gh_clones = github()
@@ -1233,6 +1301,7 @@ def phases():
         ("nemesiis_iis", nemesiis_iis()),
         ("nemesiis_host", nemesiis_host()),
         ("nemesiis_sequence", nemesiis_sequence()),
+        ("windows_sigma", windows_sigma()),
     ]
 
 
@@ -1283,7 +1352,7 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "Microsoft Entra ID/202600-entra_id_risk.xml", "Claude Desktop/202700-claude_desktop.xml",
               "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml",
               "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",
-              "Microsoft IIS/204000-iis_nemesiis.xml"]
+              "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml"]
 
 
 def rule_ids():
@@ -1306,7 +1375,7 @@ def verdict(want, level, r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="202000-204099 and Sysmon Event 29 rule tests (run by run_tests.sh)")
+    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007 and Sysmon Event 29 rule tests (run by run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")

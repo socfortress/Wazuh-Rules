@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, Sysmon Event 29)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, Sysmon Event 29)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -17,6 +17,7 @@ manager.
 | `Endpoint Threats/203000-endpoint_threats_windows.xml` | 203000-203255 |
 | `Endpoint Threats/203300-endpoint_threats_linux.xml` | 203300-203308 |
 | `Microsoft IIS/204000-iis_nemesiis.xml` | 204000-204057 |
+| `Windows Sigma Rules/300001-win_sigma_rules_builtin.xml` | 300001-300007 |
 
 ```sh
 bash tests/run_tests.sh                      # every phase
@@ -33,7 +34,7 @@ the aws-s3, gcp-pubsub, github, office365 and ms-graph modules send.
 Every rule above level 0 has at least one case that must end on it, at its level (`cases.py` refuses to
 run otherwise). Level-0 rules leave nothing in `archives.json` to check, so their cases expect no alert.
 Near misses must not end on the rule. Controls must stay on the rule they ended on before: stock rules
-(80253, 91311, 91700, 92400, 99836), SOCFortress rules (109210) and the Agentic AI Attacks AWS rule 210100.
+(60602, 80253, 91311, 91700, 92400, 99836), SOCFortress rules (109210) and the Agentic AI Attacks AWS rule 210100.
 The `sysmon_eid29` phase also checks that an Event 29 whose RuleName these rules don't know stays on the parent
 109212 at level 3.
 The `aws_denied_sweep` and `aws_dryrun_burst` phases check that the Agentic AI burst rules 210111 and 210110 still
@@ -47,6 +48,8 @@ and ASP.NET Application events. `nemesiis_sequence` checks that 204011 needs the
 code first, and that 204057 counts five ViewState failures. analysisd matches events on several threads, so two
 events sent 2 ms apart can be matched in either order: a case wrapped in `after()` is sent only once the earlier
 cases have their verdicts.
+The `windows_sigma` phase sends the Windows Sigma rules their Security (4662, 5136, 4698), System (7045) and
+Application (Audit-CVE) events, the Audit-CVE event as a warning, an error and an information event.
 Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 210110, 210111)
 count only that phase's events.
 
