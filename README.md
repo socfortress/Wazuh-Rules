@@ -53,6 +53,7 @@
       </ul>
     </li>
     <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#releases">Releases</a></li>
     <li><a href="#contact">Contact</a></li>
     <li><a href="#acknowledgments">Acknowledgments</a></li>
   </ol>
@@ -206,12 +207,116 @@ A new rule takes an unused ID inside its pack's ranges. A new pack takes a range
 rule IDs (`python3 -I tests/check_packs.py --ranges` lists every pack's ranges). A new decoder file also goes in the decoder lists
 of `wazuh_socfortress_rules.sh` and `tests/run_tests.sh`.
 
-Every pull request runs two checks, which you can run yourself:
+Every pull request runs these checks, which you can run yourself:
 
 ```sh
 pip install pyyaml && python3 -I tests/check_packs.py   # every pack.yml against the repository
 bash tests/run_tests.sh                                   # every rule in a throwaway Wazuh manager (Docker)
+python3 -I tools/release.py build                         # what the next release would hold (see Releases)
 ```
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- RELEASES -->
+## Releases
+
+Every push to `main` whose checks pass publishes a signed release of the rule packs. CoPilot reads it to show what is
+new or updated and to deploy it ([CoPilot#1447](https://github.com/socfortress/CoPilot/issues/1447)). The release job
+in `.github/workflows/ci.yml` builds and signs it with `tools/release.py`, then `tools/publish_release.sh` publishes it
+twice:
+
+- as `bundle.json`, the only file on the orphan branch `release`. Each release replaces the branch with one new
+  commit, so cloning this repository (as `wazuh_socfortress_rules.sh` does) fetches one bundle, not every release;
+- as a GitHub Release tagged `rules-<sequence>` with `bundle.json` attached, which keeps the history and gives a
+  manager with no internet access a file to copy.
+
+A release's `sequence` is the number of commits in `main`'s history up to its commit, so it only goes up. Numbers
+skip: a push that the next push overtakes before its checks finish gets no release, and neither does a push whose
+checks fail.
+
+### What a release holds
+
+`bundle.json` holds every rule and decoder file at that commit, byte for byte as committed, and the manifest that
+describes them, signed with Ed25519 (RFC 8032, no prehash):
+
+```json
+{"bundle_format": "socfortress-wazuh-rules-bundle/1",
+ "manifest": "<base64 of the manifest's exact bytes>",
+ "signature": "<base64 of the 64-byte signature over those bytes>",
+ "files": {"<file name>": "<base64 of the file>"}}
+```
+
+The manifest (`format`: `socfortress-wazuh-rules/1`) is JSON with sorted keys and no spaces:
+
+| Field | What it holds |
+|---|---|
+| `key_id` | The key that signed it, as named in `tools/release-keys.json` |
+| `channel`, `sequence`, `commit`, `created_at` | `stable`, the release's number, its commit on `main` and that commit's time (UTC) |
+| `wazuh_tested` | The Wazuh versions CI ran the rules on (`tests/run_tests.sh`) |
+| `files` | Every rule and decoder file: `name`, `path`, `dir` (`etc/rules` or `etc/decoders`), `pack`, `sha256`, `size`, and the fields below |
+| `packs` | Every `pack.yml` (`id`, `title`, `summary`, `folder`, `ranges`, `files`, `decoders`, `prerequisites`, `review_by`), with `readme` (the path of its README, when it has one) and `changed_in` (the release in which its files last changed) |
+| `removed` | The file names that left the repository without being renamed, with every content each had (`sha256_lf`) |
+| `samples` | Log lines from `tests/cases.py`, each with the rule and level a Wazuh logtest session must end on |
+
+What a file's entry says about it:
+
+- `sha256_lf` is the SHA-256 of the file with every CRLF made LF, and `previous` lists the same hash of every other
+  content the file has had on `main`. A manager's copy whose hash is in `previous` is an older version of this file;
+  one that matches neither was changed on that manager.
+- `replaces` lists the names the file was renamed from, with every content each had, so that an old copy left on a
+  manager can be recognised.
+- `rule_ids`, `overwrites` (rules with `overwrite="yes"`), `level0` (rules at level 0), `lists` (the CDB lists its
+  rules read) and `parents` (the rule IDs and groups its rules hang off, which the file itself doesn't define).
+
+Samples are log lines, never Windows events: logtest hands every event to analysisd as a line read from a log file,
+which a Windows rule never sees. CI's tests send Windows events through analysisd's queue instead. Samples for rules
+that fire only after earlier events (frequency rules, and rules whose parents all do) are left out.
+
+### Checking a release
+
+CoPilot checks the signature with the public keys in its own code before it reads the manifest, then checks that
+the manifest's `key_id` names the key that verified it, and that every file's hash and size match. It keeps the
+latest release it verified, and treats an earlier sequence as nothing new. The same checks, against
+`tools/release-keys.json`:
+
+```sh
+git fetch origin release && git show origin/release:bundle.json > bundle.json   # or a GitHub Release's bundle.json
+python3 -I tools/release.py verify bundle.json
+```
+
+`verify` and the signing need an OpenSSL 3 binary. macOS's `openssl` is LibreSSL, which can't do Ed25519 this way:
+`brew install openssl@3`, then pass `--openssl "$(brew --prefix openssl@3)/bin/openssl"`.
+
+### The signing key (maintainers)
+
+The release job signs with a private key that only GitHub holds, in the `release` environment. Until that is set up,
+the job skips with a warning and publishes nothing. To set it up:
+
+1. On a machine you trust, make the key pair:
+
+   ```sh
+   python3 -I tools/release.py keygen --key-id wazuh-rules-release-2026-12 \
+     --out wazuh-rules-release-2026-12.pem --not-after 2028-12-31T23:59:59Z
+   ```
+
+   It writes the private key (mode 0600) and prints the key's entry for `tools/release-keys.json`. With OpenSSL
+   alone: `openssl genpkey -algorithm ed25519 -out key.pem` makes the private key, and
+   `openssl pkey -in key.pem -pubout -outform DER | tail -c 32 | base64` prints the public key.
+2. Add the entry to `tools/release-keys.json` through a pull request, and put the same public key in CoPilot's trust
+   list. `tools/release.py bundle` refuses to sign with a key the file doesn't list, and CoPilot refuses a release
+   signed by a key it doesn't trust.
+3. In Settings → Environments, create the `release` environment and limit its deployment branches to `main`. Add the
+   environment secret `WAZUH_RULES_RELEASE_SIGNING_KEY` (the whole PEM file) and the environment variable
+   `WAZUH_RULES_RELEASE_KEY_ID` (`wazuh-rules-release-2026-12`).
+4. Keep one offline copy of the private key and delete every other.
+
+The next push to `main` publishes a release; so does running CI on `main` from the Actions tab.
+
+To replace a key, make a new one and add it to `tools/release-keys.json` and CoPilot's trust list next to the old
+one. Once a CoPilot release that trusts the new key is out, switch the secret and the variable: the next push to
+`main` is signed with it. The commit already released can't be released again with the new key: a second, different
+bundle with the same sequence is refused. A key that leaked leaves CoPilot's trust list and this file at once.
+`not_after` ends a key's trust at that time, in CoPilot and in `tools/release.py`.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

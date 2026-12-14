@@ -51,3 +51,121 @@ jobs:
           docker cp stock:/var/ossec/ruleset/rules "$RUNNER_TEMP/stock-rules"
           docker rm stock >/dev/null
           python -I tests/check_packs.py --stock "$RUNNER_TEMP/stock-rules"
+
+  release_tool:
+    name: Release tool
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash               # -eo pipefail, so the build's failure isn't hidden by tee
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0            # a release's sequence and each file's history need the whole history
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        run: python -m pip install --disable-pip-version-check --no-cache-dir pyyaml==6.0.4
+      - name: Test tools/release.py
+        env:
+          WAZUH_RULES_REQUIRE_OPENSSL: "1"
+        run: |
+          openssl version
+          python -I -B -m unittest discover -s tests -p test_release.py -v
+      - name: Build this commit's release manifest, unsigned
+        run: python -I -B tools/release.py build --out "$RUNNER_TEMP/manifest.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Signs a bundle of every rule and decoder file at this commit and publishes it as bundle.json on the orphan branch
+  # "release" and as the GitHub Release rules-<sequence> (README, "Releases"). Only on main, once every check passed,
+  # one run at a time. In the "release" environment (Settings -> Environments; deployment branches: main only):
+  #   secrets.WAZUH_RULES_RELEASE_SIGNING_KEY  the Ed25519 private key, unencrypted PEM
+  #   vars.WAZUH_RULES_RELEASE_KEY_ID          its key_id in tools/release-keys.json (and in CoPilot's trust list)
+  # Without them the job skips with a warning and stays green.
+  release:
+    name: Signed release
+    needs: [packs, rules, release_tool]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write             # the release branch, the tag and the GitHub Release
+    concurrency:
+      group: wazuh-rules-release
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash               # -eo pipefail
+    steps:
+      - name: Is release signing configured?
+        id: cfg
+        env:
+          HAS_KEY: ${{ secrets.WAZUH_RULES_RELEASE_SIGNING_KEY != '' }}
+          KEY_ID: ${{ vars.WAZUH_RULES_RELEASE_KEY_ID }}
+        run: |
+          if [ "$HAS_KEY" != "true" ] || [ -z "$KEY_ID" ]; then
+            echo "::warning::WAZUH_RULES_RELEASE_SIGNING_KEY or vars.WAZUH_RULES_RELEASE_KEY_ID is not set in the release environment: no signed release (README, Releases)."
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: steps.cfg.outputs.sign == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: steps.cfg.outputs.sign == 'true'
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        if: steps.cfg.outputs.sign == 'true'
+        run: python -m pip install --disable-pip-version-check --no-cache-dir pyyaml==6.0.4
+
+      - name: Copy Wazuh's own rules from the tested image
+        if: steps.cfg.outputs.sign == 'true'
+        run: |
+          image="$(sed -n 's/^DEFAULT_IMAGE="\(wazuh\/wazuh-manager:[0-9.]*\)"$/\1/p' tests/run_tests.sh)"
+          [ -n "$image" ] || { echo "::error::tests/run_tests.sh names no DEFAULT_IMAGE"; exit 1; }
+          docker create --name stock "$image" >/dev/null
+          docker cp stock:/var/ossec/ruleset/rules "$RUNNER_TEMP/stock-rules"
+          docker rm stock >/dev/null
+
+      - name: Sign the bundle
+        if: steps.cfg.outputs.sign == 'true'
+        env:
+          SIGNING_KEY: ${{ secrets.WAZUH_RULES_RELEASE_SIGNING_KEY }}
+          KEY_ID: ${{ vars.WAZUH_RULES_RELEASE_KEY_ID }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/release-key" "$RUNNER_TEMP/release"
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/release-key/signing-key.pem"
+          openssl version
+          status=0
+          python -I -B tools/release.py bundle --key-id "$KEY_ID" --signing-key "$RUNNER_TEMP/release-key/signing-key.pem" \
+            --stock "$RUNNER_TEMP/stock-rules" --out "$RUNNER_TEMP/release/bundle.json" || status=$?
+          rm -rf "$RUNNER_TEMP/release-key"
+          exit "$status"
+
+      - name: Verify the bundle
+        if: steps.cfg.outputs.sign == 'true'
+        run: |
+          {
+            echo "### Wazuh rules release"
+            echo
+            python -I -B tools/release.py verify "$RUNNER_TEMP/release/bundle.json"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish
+        if: steps.cfg.outputs.sign == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish_release.sh "$RUNNER_TEMP/release/bundle.json"
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/release-key"

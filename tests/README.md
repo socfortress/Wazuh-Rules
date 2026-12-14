@@ -90,3 +90,17 @@ pack folder), when two files share a name, when a rule ID is used twice or falls
 packs' ranges overlap, and when a prerequisite names a rule the pack doesn't have. With `--stock` it also fails when a
 range holds one of Wazuh's own rule IDs. CI (`.github/workflows/ci.yml`) runs it and `run_tests.sh` on every pull
 request and every push to `main`.
+
+## The release tool
+
+```sh
+pip install pyyaml
+python3 -I -B -m unittest discover -s tests -p test_release.py -v
+```
+
+`test_release.py` builds manifests from throwaway git histories (edits on a merged branch, a rename, a deleted file,
+CRLF line endings), signs and verifies bundles with throwaway keys and tampers with them, and runs
+`tools/publish_release.sh` against a local repository and a fake `gh`: a first release, the same one again, a later
+and an earlier one, a conflict, and a `release` branch that moves while a release is being published. The signing tests
+need an OpenSSL 3 binary (`WAZUH_RULES_OPENSSL`, else `openssl`) and are skipped without one, unless
+`WAZUH_RULES_REQUIRE_OPENSSL=1` (as in CI) makes that a failure.
