@@ -1,0 +1,9 @@
+{
+  "keys": [
+    {
+      "key_id": "wazuh-rules-release-2026-12",
+      "public_key": "aI5h1hslii1yTe3eznuhVdK7kf0m5ofAu2TXcBAgGxE=",
+      "not_after": "2028-12-31T23:59:59Z"
+    }
+  ]
+}
