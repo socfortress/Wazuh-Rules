@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
 (204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622), the OpenCTI rules
-(100623-100625) and the Sysmon Event 29 rules (109212, 128101-128114), injected into a throwaway manager by
+(100623-100625), the Sysmon Event 29 rules (109212, 128101-128114), the Sysmon Event 7 exclusions (900123-900145,
+900169-900186) and the classic Windows PowerShell log rules (100534, 100550), injected into a throwaway manager by
 run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
@@ -775,12 +776,12 @@ def driverload(loaded, signed="false", signature="-"):
         "signature": signature, "signatureStatus": "Unavailable"})
 
 
-def imageload(image, loaded, signature="Microsoft Windows", signed="true"):
+def imageload(image, loaded, signature="Microsoft Windows", signed="true", rule="-", status="Valid"):
     return winevt(SYSMON, 7, 7, {
-        "ruleName": "-", "utcTime": T0, "processGuid": guid(1), "processId": "4321", "image": image,
+        "ruleName": rule, "utcTime": T0, "processGuid": guid(1), "processId": "4321", "image": image,
         "imageLoaded": loaded, "fileVersion": "-", "description": "-", "product": "-", "company": "-",
         "originalFileName": "-", "hashes": "SHA256=" + "2" * 64, "signed": signed, "signature": signature,
-        "signatureStatus": "Valid", "user": SAMPLE_ACCOUNT})
+        "signatureStatus": status, "user": SAMPLE_ACCOUNT})
 
 
 def stream(image, target):
@@ -1388,6 +1389,121 @@ def opencti():
     ]
 
 
+# ---------------------------------------------------------------------------------------------------
+# Sysmon Event 7 exclusions (Exclusion Rules) and the classic Windows PowerShell log (100534, 100550)
+# ---------------------------------------------------------------------------------------------------
+
+SEP_BIN = r"C:\Program Files\Symantec\Symantec Endpoint Protection\14.3.9681.7000.105\Bin64"
+SEP_DATA = r"C:\ProgramData\Symantec\Symantec Endpoint Protection\14.3.9681.7000.105\Data"
+CCSVCHST = SEP_BIN + r"\ccSvcHst.exe"
+SYSFER64 = SEP_DATA + r"\Sysfer\x64\sysfer.dll"
+SYSFER86 = SEP_DATA + r"\Sysfer\x86\sysfer.dll"
+SEP_SIGNER = "Symantec Corporation"
+# The SOCFortress Sysmon configuration's tag that 106117 reads; a validly signed DLL then ends on 106120 (level 3).
+SIDELOAD = "technique_id=T1073,technique_name=DLL Side-Loading"
+SYS32 = r"C:\Windows\System32"
+WOW64 = r"C:\Windows\SysWOW64"
+X86 = r"C:\Program Files (x86)"
+ADOBE_GC = X86 + r"\Common Files\Adobe\AdobeGCClient"
+ACROBAT = X86 + r"\Adobe\Acrobat 2017\Acrobat"
+NET4 = r"C:\Windows\Microsoft.NET\Framework\v4.0.30319"
+
+
+def sep_defs(kind, dll):
+    return SEP_DATA + "\\Definitions\\%s\\20261201.021\\%s" % (kind, dll)
+
+
+# Each Sysmon Event 7 exclusion, with the program and the Symantec Endpoint Protection DLL of an event it lowers.
+SEP_LOADS = [
+    ("900123", CCSVCHST, sep_defs("SDSDefs", "Eraser64.dll")),
+    ("900124", CCSVCHST, sep_defs("SDSDefs", "sds_engine_x64.dll")),
+    ("900125", CCSVCHST, sep_defs("EDRDefs", "EDRJob.dll")),
+    ("900126", CCSVCHST, sep_defs("IPSDefs", "IPSEng64.dll")),
+    ("900127", CCSVCHST, sep_defs("BASHDefs", "bbRGen64.dll")),
+    ("900128", CCSVCHST, SYSFER64),
+    ("900129", CCSVCHST, sep_defs("AsrDefs", "AsrLoader.dll")),
+    ("900130", CCSVCHST, sep_defs("PCHDefs", "csdkPCH.dll")),
+    ("900131", SYS32 + r"\backgroundTaskHost.exe", SYSFER64),
+    ("900132", SYS32 + r"\dllhost.exe", SYSFER64),
+    ("900133", SYS32 + r"\conhost.exe", SYSFER64),
+    ("900134", SVCHOST, SYSFER64),
+    ("900135", r"C:\Program Files\Microsoft OneDrive\25.214.1102.0001\FileCoAuth.exe", SYSFER64),
+    ("900136", SYS32 + r"\pacjsworker.exe", SYSFER64),
+    ("900137", r"C:\Program Files\ExpressConnect\ExpressConnect.exe", SYSFER64),
+    ("900138", SYS32 + r"\RuntimeBroker.exe", SYSFER64),
+    ("900139", X86 + r"\Google\GoogleUpdater\143.0.7482.0\updater.exe", SYSFER64),
+    ("900140", X86 + r"\Microsoft\Edge\Application\msedge.exe", SYSFER64),
+    ("900141", SYS32 + r"\taskhostw.exe", SYSFER64),
+    ("900142", SYS32 + r"\wbem\WmiPrvSE.exe", SYSFER64),
+    ("900143", CMD, SYSFER64),
+    ("900144", PS, SYSFER64),
+    ("900145", r"C:\Program Files\cometouspro\chainsaw\chainsaw.exe", SYSFER64),
+    ("900169", SYS32 + r"\SearchProtocolHost.exe", SYSFER64),
+    ("900171", r"C:\Program Files\Google\Chrome\Application\chrome.exe", SYSFER64),
+    ("900172", WOW64 + r"\auditpol.exe", SYSFER86),
+    ("900173", ADOBE_GC + r"\AGMService.exe", SYSFER86),
+    ("900174", WOW64 + r"\net1.exe", SYSFER86),
+    ("900175", WOW64 + r"\net.exe", SYSFER86),
+    ("900177", X86 + r"\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe", SYSFER86),
+    ("900178", WOW64 + r"\WindowsPowerShell\v1.0\powershell.exe", SYSFER86),
+    ("900179", ADOBE_GC + r"\AGSService.exe", SYSFER86),
+    ("900180", NET4 + r"\mscorsvw.exe", SYSFER86),
+    ("900181", ACROBAT + r"\AcroCEF\AcroCEF.exe", SYSFER86),
+    ("900182", X86 + r"\Common Files\Adobe\ARM\1.0\AdobeARM.exe", SYSFER86),
+    ("900183", ACROBAT + r"\Acrobat.exe", SYSFER86),
+    ("900184", NET4 + r"\ngen.exe", SYSFER86),
+    ("900185", ADOBE_GC + r"\AdobeGCClient.exe", SYSFER86),
+    ("900186", ADOBE_GC + r"\Adobe Genuine Launcher.exe", SYSFER86),
+]
+
+
+def leaf(path):
+    return path.rsplit("\\", 1)[-1]
+
+
+def exclusions_event7():
+    """The exclusions hang on every rule of the group sysmon_event7 (Wazuh's if_group), so each lowers the
+    SOCFortress Event 7 alert for its program and DLL to level 1, but only when the DLL is validly signed."""
+    lowered = [("%s: %s loads %s" % (rid, leaf(image), leaf(loaded)),
+                imageload(image, loaded, signature=SEP_SIGNER, rule=SIDELOAD), rid, 1) for rid, image, loaded in SEP_LOADS]
+    return lowered + [
+        ("svchost loads sysfer.dll, no RuleName: 900134 under 61609", imageload(SVCHOST, SYSFER64, signature=SEP_SIGNER),
+         "900134", 1),
+        ("WmiPrvSE loads sysfer.dll, Process Injection tag (106104)",
+         imageload(SYS32 + r"\wbem\WmiPrvSE.exe", SYSFER64, signature=SEP_SIGNER,
+                   rule="technique_id=T1055,technique_name=Process Injection"), "900142", 1),
+        ("control: unsigned DLL at sysfer.dll's path stays on 106118",
+         imageload(SVCHOST, SYSFER64, signature="-", signed="false", rule=SIDELOAD, status="Unavailable"), "106118", 10),
+        ("control: sysfer.dll with an expired signature stays on 106120",
+         imageload(SVCHOST, SYSFER64, signature=SEP_SIGNER, rule=SIDELOAD, status="Expired"), "106120", 3),
+        ("control: another program loads sysfer.dll, stays on 106120",
+         imageload(r"C:\Users\Public\svc.exe", SYSFER64, signature=SEP_SIGNER, rule=SIDELOAD), "106120", 3),
+        ("control: svchost loads a sysfer.dll from Public, stays on 106120",
+         imageload(SVCHOST, r"C:\Users\Public\sysfer.dll", signature=SEP_SIGNER, rule=SIDELOAD), "106120", 3),
+    ]
+
+
+# The classic Windows PowerShell log: the PowerShell provider (no manifest) writes unnamed Data elements.
+WINPS = {"providerName": "PowerShell", "providerGuid": "{00000000-0000-0000-0000-000000000000}", "version": "0",
+         "level": "4", "opcode": "0", "keywords": "0x80000000000000", "channel": "Windows PowerShell"}
+
+
+def engine_state(eid, new, previous):
+    """Event 400 when a PowerShell engine starts, 403 when it stops."""
+    return winevt(WINPS, eid, 4, {"data": (
+        "NewEngineState=%s PreviousEngineState=%s SequenceNumber=13 HostName=ConsoleHost HostVersion=5.1.19041.6456 "
+        "HostId=8d2f7a4e-5c1b-4f3e-9a6d-2b7c8e9f0a1b HostApplication=powershell.exe -NoProfile "
+        "EngineVersion=5.1.19041.6456 RunspaceId=1c3e5a7b-9d2f-4b6a-8c0e-2f4a6b8d0c1e PipelineId= CommandName= "
+        "CommandType= ScriptName= CommandPath= CommandLine=" % (new, previous))})
+
+
+def windows_powershell():
+    return [
+        ("PowerShell engine starts (event 400)", engine_state(400, "Available", "None"), "100550", 3),
+        ("near miss: engine stops (event 403), ends on 100534", engine_state(403, "Stopped", "Available"), "100534", 1),
+    ]
+
+
 def phases():
     aws_main, aws_burst, aws_sweep, aws_dryrun = aws()
     gh_main, gh_clones = github()
@@ -1416,6 +1532,8 @@ def phases():
         ("nemesiis_sequence", nemesiis_sequence()),
         ("windows_sigma", windows_sigma()),
         ("opencti", opencti()),
+        ("exclusions_event7", exclusions_event7()),
+        ("windows_powershell", windows_powershell()),
     ]
 
 
@@ -1468,6 +1586,9 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",
               "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml",
               "OpenCTI/100623-opencti.xml"]
+# Files tested in part: only the rules in these ranges.
+RULE_PARTS = {"Exclusion Rules/900000-exclusion_rules.xml": [(900123, 900145), (900169, 900186)],
+              "Windows Powershell/100535-win_powershell_rules.xml": [(100534, 100534), (100550, 100550)]}
 
 
 def rule_ids():
@@ -1475,6 +1596,9 @@ def rule_ids():
     ids = []
     for f in RULE_FILES:
         ids += [i for i, lvl in re.findall(r'<rule id="(\d+)" level="(\d+)"', (REPO / f).read_text()) if lvl != "0"]
+    for f, spans in RULE_PARTS.items():
+        ids += [i for i, lvl in re.findall(r'<rule id="(\d+)" level="(\d+)"', (REPO / f).read_text())
+                if lvl != "0" and any(lo <= int(i) <= hi for lo, hi in spans)]
     return ids
 
 
@@ -1490,7 +1614,7 @@ def verdict(want, level, r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP, OpenCTI and Sysmon Event 29 rule tests (run by run_tests.sh)")
+    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP, OpenCTI, Sysmon Event 29 and 7 and PowerShell rule tests (run by run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")

@@ -15,6 +15,14 @@ prerequisites:
         <location>Microsoft-Windows-PowerShell/Operational</location>
         <log_format>eventchannel</log_format>
       </localfile>
+  - kind: agent_query
+    rules: ["100534", "100550"]
+    text: The agent collects the Windows PowerShell channel (log_format eventchannel), where PowerShell logs event 400 each time an engine starts
+    snippet: |
+      <localfile>
+        <location>Windows PowerShell</location>
+        <log_format>eventchannel</log_format>
+      </localfile>
   - kind: cdb_list
     rules: ["100543"]
     text: CDB list etc/lists/malicious-powershell (this folder's malicious-powershell file of PowerView cmdlet names), declared as a <list> in the manager's <ruleset>

@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, Sysmon Event 29)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, Sysmon Event 29, Event 7 exclusions, PowerShell 100550)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -20,6 +20,8 @@ manager.
 | `Microsoft IIS/204000-iis_nemesiis.xml` | 204000-204057 |
 | `Windows Sigma Rules/300001-win_sigma_rules_builtin.xml` | 300001-300007 |
 | `OpenCTI/100623-opencti.xml` | 100623-100625 |
+| `Exclusion Rules/900000-exclusion_rules.xml` | 900123-900145, 900169-900186 (the Sysmon Event 7 exclusions) |
+| `Windows Powershell/100535-win_powershell_rules.xml` | 100534, 100550 |
 
 ```sh
 bash tests/run_tests.sh                      # every phase
@@ -57,6 +59,12 @@ The `windows_sigma` phase sends the Windows Sigma rules their Security (4662, 51
 Application (Audit-CVE) events, the Audit-CVE event as a warning, an error and an information event.
 The `opencti` phase sends the events `OpenCTI/custom-opencti.py` writes to analysisd's queue, from an agent's
 alert and from the manager's own: matches, one with 100 labels, and failed lookups.
+The `exclusions_event7` phase sends each Sysmon Event 7 exclusion a validly signed Symantec Endpoint Protection DLL
+load that a Windows Sysmon rule alerts on (the DLL Side-Loading tag ends on 106120 at level 3), and it must end on the
+exclusion at level 1. An unsigned DLL at the same path must stay on 106118 at level 10, and an expired signature,
+another program or another folder on 106120.
+The `windows_powershell` phase sends the classic Windows PowerShell log's event 400 (an engine starts), which ends on
+100550, and 403, which ends on its parent 100534.
 Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 210110, 210111)
 count only that phase's events.
 
@@ -67,12 +75,12 @@ on first boot (several GB within minutes); the script stops that and turns vulne
 
 `run_tests.sh` also compares everything `wazuh-analysisd -t` prints about the installed ruleset with
 `analysisd_known.txt`. Each line there is a message about a rule that Wazuh ignores today: stock rules whose lists the
-SOCFortress `<ruleset>` block doesn't load, a Windows Powershell rule whose parent doesn't exist, three rules that
-need a CDB list the installer doesn't install, and 50 exclusion rules that name the group `sysmon_event_7`, where
-Wazuh's is `sysmon_event7`. A message that isn't listed fails the run, and so does a listed one that is gone, so a
-change can't break a rule unseen and the file stays true. The check applies to the default image only, and leaves out
-messages about the host rather than the ruleset (analysisd's file descriptor limit, which GitHub's runners don't let
-it raise).
+SOCFortress `<ruleset>` block doesn't load, and three rules that need a CDB list the installer doesn't install. A
+message that isn't listed fails the run, and so does a listed one that is gone, so a change can't break a rule unseen
+and the file stays true. The check applies to the default image only, and leaves out messages about the host rather
+than the ruleset (analysisd's file descriptor limit, which GitHub's runners don't let it raise). analysisd prints at
+most 50 messages per rule file and drops the earliest (`ERRORLIST_MAXSIZE` in its source), so a file with more
+problems than that is only partly listed: of 53 exclusion rules ignored for naming the group `sysmon_event_7`, 50 were.
 
 ## Every `pack.yml`
 
