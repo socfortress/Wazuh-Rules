@@ -191,6 +191,50 @@ def openssl_or_skip(test):
     return openssl
 
 
+class CoPilotLimits(unittest.TestCase):
+    """What every CoPilot accepts (its schema/manifest.py): a release past it is refused by the build, not by CoPilots."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.repo = history_repo(cls.tmp.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def manifest(self):
+        return json.loads(json.dumps(release.build_manifest(self.repo.root, self.repo.head(), key_id="test-key").manifest))
+
+    def refused(self, change, words):
+        m = self.manifest()
+        change(m)
+        with self.assertRaises(release.ReleaseError) as e:
+            release.check_limits(m)
+        self.assertIn(words, str(e.exception))
+
+    def test_the_history_repo_is_within_them(self):
+        release.check_limits(self.manifest())
+
+    def test_a_long_title(self):
+        self.refused(lambda m: m["packs"][0].update(title="x" * 256), "title must be text of 1 to 255 characters")
+
+    def test_an_empty_summary(self):
+        self.refused(lambda m: m["packs"][0].update(summary=""), "summary must be text of 1 to 4096 characters")
+
+    def test_a_huge_sample_event(self):
+        def change(m):
+            m["samples"].append({"name": "big", "pack": "pack-a", "rule": 1, "level": 3, "location": "x",
+                                 "log_format": "syslog", "event": "e" * 65537})
+        self.refused(change, "event must be text of 1 to 65536 characters")
+
+    def test_a_range_that_isnt_one(self):
+        self.refused(lambda m: m["packs"][0].update(ranges=["100000-100999", "100k"]), "ranges must be a rule id")
+
+    def test_a_tested_version_that_isnt_one(self):
+        self.refused(lambda m: m.update(wazuh_tested=["4.x"]), "wazuh_tested[0] must be a version")
+
+
 class ManifestFromHistory(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

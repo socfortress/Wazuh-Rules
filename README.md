@@ -272,6 +272,12 @@ Samples are log lines, never Windows events: logtest hands every event to analys
 which a Windows rule never sees. CI's tests send Windows events through analysisd's queue instead. Samples for rules
 that fire only after earlier events (frequency rules, and rules whose parents all do) are left out.
 
+Every CoPilot refuses a release past its limits, so `tools/release.py build` (run on every pull request) refuses it
+first: a pack's title, folder, a file name, a parent group or a sample's name or location at most 255 characters, a
+summary or a prerequisite's text 4096, a snippet or a sample's event 65536, no list longer than 10000, ranges as
+`100000` or `100000-100999`, and Wazuh versions as `4.14.7`. They are `LIMITS` in `tools/release.py` and CoPilot's
+`backend/app/wazuh_rule_packs/schema/manifest.py`: change both together.
+
 ### Checking a release
 
 CoPilot checks the signature with the public keys in its own code before it reads the manifest, then checks that

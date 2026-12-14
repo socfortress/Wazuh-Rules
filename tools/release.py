@@ -963,6 +963,93 @@ def check_manifest(m: object, files: dict[str, bytes]) -> None:
         if not (_int(s.get("rule")) and _int(s.get("level")) and all(isinstance(s.get(k), str)
                                                                     for k in ("location", "log_format", "event"))):
             raise ReleaseError("samples: each needs rule, level, location, log_format and event")
+    check_limits(m)
+
+
+# What every CoPilot accepts (CoPilot's backend/app/wazuh_rule_packs/schema/manifest.py): a release past these is
+# refused by every CoPilot, so the build refuses it first. Change both together.
+LIMITS = {"short": 255, "long": 4096, "block": 65536, "items": 10000, "pack_id": 64}
+KIND_RE = re.compile(r"[a-z][a-z_]{0,31}")
+LOG_FORMAT_RE = re.compile(r"[a-z0-9_-]{1,32}")
+ID_RANGE_RE = re.compile(r"\d{1,9}(?:-\d{1,9})?")
+VERSION_RE = re.compile(r"\d{1,4}(?:\.\d{1,4}){1,3}")
+DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _within(value, limit: str, at: str) -> None:
+    if not isinstance(value, str) or not 1 <= len(value) <= LIMITS[limit]:
+        raise ReleaseError("%s must be text of 1 to %d characters: a CoPilot refuses it otherwise" % (at, LIMITS[limit]))
+
+
+def _few(value, at: str) -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > LIMITS["items"]:
+        raise ReleaseError("%s must be a list of at most %d: a CoPilot refuses it otherwise" % (at, LIMITS["items"]))
+    return value
+
+
+def _like(regex, value, at: str, what: str) -> None:
+    if not isinstance(value, str) or not regex.fullmatch(value):
+        raise ReleaseError("%s must be %s: a CoPilot refuses it otherwise" % (at, what))
+
+
+def check_limits(m: dict) -> None:
+    """The lengths, counts and shapes every CoPilot accepts (LIMITS). check_manifest checks the rest."""
+    for i, v in enumerate(_few(m.get("wazuh_tested"), "wazuh_tested")):
+        _like(VERSION_RE, v, "wazuh_tested[%d]" % i, "a version such as 4.14.7")
+    for f in _few(m.get("files"), "files"):
+        at = "files (%s)" % _short(f.get("name"))
+        _within(f.get("name"), "short", at + ": name")
+        _within(f.get("path"), "short", at + ": path")
+        if len(f.get("pack") or "") > LIMITS["pack_id"]:
+            raise ReleaseError("%s: pack ids are at most %d characters" % (at, LIMITS["pack_id"]))
+        for key in ("rule_ids", "overwrites", "level0", "lists", "previous", "replaces"):
+            _few(f.get(key), "%s: %s" % (at, key))
+        parents = f.get("parents") or {}
+        _few(parents.get("rules"), at + ": parents.rules")
+        for group in _few(parents.get("groups"), at + ": parents.groups"):
+            _within(group, "short", at + ": a parent group")
+        for name in f.get("lists") or []:
+            _within(name, "short", at + ": a list")
+        for r in f.get("replaces") or []:
+            _within(r.get("name"), "short", at + ": replaces")
+            _few(r.get("sha256_lf"), at + ": replaces")
+    for p in _few(m.get("packs"), "packs"):
+        at = "packs (%s)" % _short(p.get("id"))
+        if len(p.get("id") or "") > LIMITS["pack_id"]:
+            raise ReleaseError("%s: pack ids are at most %d characters" % (at, LIMITS["pack_id"]))
+        _within(p.get("title"), "short", at + ": title")
+        _within(p.get("summary"), "long", at + ": summary")
+        _within(p.get("folder"), "short", at + ": folder")
+        if p.get("readme") is not None:
+            _within(p["readme"], "short", at + ": readme")
+        for key in ("files", "decoders"):
+            _few(p.get(key), "%s: %s" % (at, key))
+        for r in _few(p.get("ranges"), at + ": ranges"):
+            _like(ID_RANGE_RE, r, at + ": ranges", "a rule id or an id-id range")
+        for q in _few(p.get("prerequisites"), at + ": prerequisites"):
+            _like(KIND_RE, q.get("kind"), at + ": a prerequisite's kind", "lowercase letters and _")
+            _within(q.get("text"), "long", at + ": a prerequisite's text")
+            for r in _few(q.get("rules"), at + ": a prerequisite's rules"):
+                _like(ID_RANGE_RE, r, at + ": a prerequisite's rules", "a rule id or an id-id range")
+            if q.get("snippet") is not None:
+                _within(q["snippet"], "block", at + ": a prerequisite's snippet")
+        for review in _few(p.get("review_by"), at + ": review_by"):
+            _within(review.get("group"), "short", at + ": review_by group")
+            _like(DAY_RE, review.get("date"), at + ": review_by date", "a YYYY-MM-DD day")
+    for r in _few(m.get("removed"), "removed"):
+        _within(r.get("name"), "short", "removed")
+        _few(r.get("sha256_lf"), "removed (%s)" % _short(r.get("name")))
+    for s in _few(m.get("samples"), "samples"):
+        at = "samples (%s)" % _short(s.get("name"))
+        _within(s.get("name"), "short", at + ": name")
+        _within(s.get("location"), "short", at + ": location")
+        _within(s.get("event"), "block", at + ": event")
+        _like(LOG_FORMAT_RE, s.get("log_format"), at + ": log_format", "a Wazuh log format")
+        _like(PACK_ID_RE, s.get("pack"), at + ": pack", "a pack id")
+        if not (_int(s.get("level")) and 0 <= s["level"] <= 16 and _int(s.get("rule")) and s["rule"] >= 0):
+            raise ReleaseError("%s: level must be 0 to 16 and rule a rule id" % at)
 
 
 @dataclass
@@ -1099,6 +1186,7 @@ def _write(path: str, data: bytes) -> None:
 
 def cmd_build(args) -> int:
     built = build_release(args.ref, UNSIGNED_KEY_ID, args.stock)
+    check_limits(built.manifest)
     data = json.dumps(built.manifest, indent=1, sort_keys=True).encode("ascii") + b"\n"
     if args.out:
         _write(args.out, data)
