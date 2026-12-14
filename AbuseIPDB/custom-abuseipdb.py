@@ -26,9 +26,7 @@ def main(args):
 # Read args
     alert_file_location = args[1]
     apikey = args[2]
-debug("# API Key")
-    debug(apikey)
-debug("# File location")
+    debug("# File location")
     debug(alert_file_location)
 # Load alert. Parse JSON object.
     with open(alert_file_location) as alert_file:
@@ -43,8 +41,8 @@ debug("# File location")
 def debug(msg):
     if debug_enabled:
         msg = "{0}: {1}\n".format(now, msg)
-print(msg)
-f = open(log_file,"a")
+        print(msg)
+        f = open(log_file,"a")
         f.write(msg)
         f.close()
 def collect(data):
@@ -87,7 +85,7 @@ def request_abuseipdb_info(alert, apikey):
     alert_output = {}
     # If there is no source ip address present in the alert. Exit.
     if not "srcip" in alert["data"]:
-return(0)
+        return(0)
 # Request info using AbuseIPDB API
     data = query_api(alert["data"]["srcip"], apikey)
 # Create alert
@@ -115,14 +113,14 @@ return(0)
         alert_output["abuseipdb"]["domain"] = domain
         alert_output["abuseipdb"]["total_reports"] = total_reports
         alert_output["abuseipdb"]["last_reported_at"] = last_reported_at
-debug(alert_output)
-return(alert_output)
+    debug(alert_output)
+    return(alert_output)
 def send_event(msg, agent = None):
     if not agent or agent["id"] == "000":
         string = '1:abuseipdb:{0}'.format(json.dumps(msg))
     else:
         string = '1:[{0}] ({1}) {2}->abuseipdb:{3}'.format(agent["id"], agent["name"], agent["ip"] if "ip" in agent else "any", json.dumps(msg))
-debug(string)
+    debug(string)
     sock = socket(AF_UNIX, SOCK_DGRAM)
     sock.connect(socket_addr)
     sock.send(string.encode())
@@ -141,11 +139,11 @@ if __name__ == "__main__":
         f = open(log_file, 'a')
         f.write(msg +'\n')
         f.close()
-if bad_arguments:
+        if bad_arguments:
             debug("# Exiting: Bad arguments.")
             sys.exit(1)
 # Main function
         main(sys.argv)
-except Exception as e:
+    except Exception as e:
         debug(str(e))
         raise

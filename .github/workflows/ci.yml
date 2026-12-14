@@ -75,6 +75,8 @@ jobs:
         run: |
           openssl version
           python -I -B -m unittest discover -s tests -p test_release.py -v
+      - name: Test AbuseIPDB/custom-abuseipdb.py
+        run: python -I -B -m unittest discover -s tests -p test_abuseipdb.py -v
       - name: Build this commit's release manifest, unsigned
         run: python -I -B tools/release.py build --out "$RUNNER_TEMP/manifest.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
