@@ -158,7 +158,7 @@ Three rules read a CDB list, and Wazuh ignores a rule whose list isn't loaded (w
 The script copies each list into `/var/ossec/etc/lists` and names it in the `<ruleset>` of
 `/var/ossec/etc/ossec.conf`. A list your manager already has is kept, since lists are where a manager says what is
 normal on its network: the script says so when yours differs from ours. If the manager then fails to restart, the
-script puts your rules and `ossec.conf` back as they were.
+script copies your rule files and `ossec.conf` back from its backups.
 
 To install a list by hand, `common-ports` for one:
 

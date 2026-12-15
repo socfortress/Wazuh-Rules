@@ -120,16 +120,25 @@ restart_service() {
 # Restore backup rules in case of failure
 restore_backup() {
     logger -e "Attempting to restore backed up rules..."
-    \cp -r /tmp/wazuh_rules_backup/* /var/ossec/etc/rules/
-    chown wazuh:wazuh /var/ossec/etc/rules/*
-    chmod 660 /var/ossec/etc/rules/*
+    if [[ -n "${RULES_BACKUP:-}" && -d "$RULES_BACKUP" ]]; then
+        \cp -r "$RULES_BACKUP"/* /var/ossec/etc/rules/
+        chown wazuh:wazuh /var/ossec/etc/rules/*
+        chmod 660 /var/ossec/etc/rules/*
+    fi
     # ossec.conf as it was before install_lists named the CDB lists (a list it added stays: unnamed, it is unused)
     if [[ -n "${OSSEC_CONF_BACKUP:-}" && -f "$OSSEC_CONF_BACKUP" ]]; then
         logger -e "Restoring /var/ossec/etc/ossec.conf from $OSSEC_CONF_BACKUP..."
         \cp -p "$OSSEC_CONF_BACKUP" /var/ossec/etc/ossec.conf
     fi
     restart_service "wazuh-manager"
-    rm -rf /tmp/Wazuh-Rules
+    remove_clone
+}
+
+# Remove the clone of the repository
+remove_clone() {
+    if [[ -n "${REPO_DIR:-}" && -d "$REPO_DIR" ]]; then
+        rm -rf "$REPO_DIR"
+    fi
 }
 
 # Perform health check on Wazuh manager
@@ -147,7 +156,7 @@ health_check() {
     else
         logger "Wazuh-Manager Service is healthy. Thanks for checking us out :)"
         logger "Get started with our free-for-life tier here: https://www.socfortress.co/trial.html Happy Defending!"
-        rm -rf /tmp/Wazuh-Rules
+        remove_clone
         return 0
     fi
 }
@@ -175,9 +184,10 @@ move_decoders() {
 # copied to /var/ossec/etc/lists, unless the manager has one of that name already, and named in the <ruleset> of
 # ossec.conf, where Wazuh loads lists from. A rule whose list isn't named there is ignored (warning 7616). A list is
 # where a manager says what is normal (common-ports), so one already there is kept, with a warning when it differs.
-# ossec.conf is backed up first to a new file (mktemp: ossec.conf can hold keys), which restore_backup puts back.
-# tests/check_packs.py checks that "lists" names every list a rule reads, and tests/run_tests.sh installs the lists
-# with this function.
+# The wazuh group can write to etc/lists, so nothing is written through a link there: install creates a new file and
+# sets its owner and mode on it. ossec.conf is backed up first to a new file (mktemp: ossec.conf can hold keys), which
+# restore_backup puts back. tests/check_packs.py checks that "lists" names every list a rule reads, and
+# tests/run_tests.sh installs the lists with this function.
 install_lists() {
     local repo="$1"
     local lists=(
@@ -186,7 +196,7 @@ install_lists() {
         "Windows_Sysmon/common-ports"
     )
     local python="/var/ossec/framework/python/bin/python3"
-    local list name added backup paths=()
+    local list name dest added backup failed=0 paths=()
 
     backup="$(mktemp /tmp/wazuh_ossec.conf.XXXXXX)" || return 1
     if ! \cp -p /var/ossec/etc/ossec.conf "$backup"; then
@@ -197,16 +207,27 @@ install_lists() {
     logger "Backed up /var/ossec/etc/ossec.conf to $backup"
     for list in "${lists[@]}"; do
         name="${list##*/}"
-        if [[ ! -f "/var/ossec/etc/lists/$name" ]]; then
+        dest="/var/ossec/etc/lists/$name"
+        if [[ -L "$dest" ]]; then
+            logger -w "Kept $dest, a symbolic link: compare what it points to with SOCFortress's $list"
+        elif [[ ! -e "$dest" ]]; then
             logger "Installing CDB list $name into /var/ossec/etc/lists"
-            \cp "$repo/$list" "/var/ossec/etc/lists/$name" || return 1
-            chown wazuh:wazuh "/var/ossec/etc/lists/$name"
-            chmod 660 "/var/ossec/etc/lists/$name"
-        elif [[ "$(sha256sum < "/var/ossec/etc/lists/$name")" != "$(sha256sum < "$repo/$list")" ]]; then
-            logger -w "Kept /var/ossec/etc/lists/$name, which differs from SOCFortress's $list: compare the two"
+            if ! install -o wazuh -g wazuh -m 660 -T "$repo/$list" "$dest"; then
+                failed=1
+                continue
+            fi
+        elif [[ ! -f "$dest" ]]; then
+            logger -e "$dest is not a file: not named in ossec.conf"
+            failed=1
+            continue
+        elif [[ "$(sha256sum < "$dest")" != "$(sha256sum < "$repo/$list")" ]]; then
+            logger -w "Kept $dest, which differs from SOCFortress's $list: compare the two"
         fi
         paths+=("etc/lists/$name")
     done
+    if [[ ${#paths[@]} -eq 0 ]]; then
+        return 1
+    fi
 
     if [[ ! -x "$python" ]]; then
         logger -e "$python could not be found: add $(printf '<list>%s</list> ' "${paths[@]}")to the <ruleset> of /var/ossec/etc/ossec.conf by hand"
@@ -218,6 +239,7 @@ install_lists() {
     else
         logger "The <ruleset> of /var/ossec/etc/ossec.conf already names every CDB list"
     fi
+    return "$failed"
 }
 
 # Clone and install SOCFortress rules
@@ -240,30 +262,39 @@ clone_rules() {
         return 1
     fi
     
-    # Backup existing rules
-    mkdir -p /tmp/wazuh_rules_backup
-    logger "Backing up current rules into /tmp/wazuh_rules_backup/"
-    \cp -r /var/ossec/etc/rules/* /tmp/wazuh_rules_backup/
+    # Backup existing rules, into a new directory only root can open
+    if ! RULES_BACKUP="$(mktemp -d /tmp/wazuh_rules_backup.XXXXXX)"; then
+        logger -e "Could not create a directory in /tmp for the backup of the rules"
+        return 1
+    fi
+    logger "Backing up current rules into $RULES_BACKUP/"
+    \cp -r /var/ossec/etc/rules/* "$RULES_BACKUP"/
     
-    # Clone and install new rules
-    if ! git clone https://github.com/socfortress/Wazuh-Rules.git /tmp/Wazuh-Rules; then
+    # Clone and install new rules. The clone goes into a new directory only root can open, since install_lists runs
+    # a script from it: a fixed path in /tmp could be a directory another user made, and changes, first.
+    if ! REPO_DIR="$(mktemp -d /tmp/Wazuh-Rules.XXXXXX)"; then
+        logger -e "Could not create a directory in /tmp for the SOCFortress rules"
+        return 1
+    fi
+    if ! git clone https://github.com/socfortress/Wazuh-Rules.git "$REPO_DIR"; then
         logger -e "Failed to clone SOCFortress rules repository"
+        remove_clone
         return 1
     fi
     
-    cd /tmp/Wazuh-Rules || return 1
+    cd "$REPO_DIR" || return 1
     find . -name '*xml' -exec mv {} /var/ossec/etc/rules/ \;
     
     # Move decoders to appropriate directory
     move_decoders
     
     # Install the CDB lists the rules read
-    if ! install_lists /tmp/Wazuh-Rules; then
+    if ! install_lists "$REPO_DIR"; then
         logger -w "The CDB lists are not all installed: until they are, Wazuh ignores the rules that read them"
     fi
     
-    # Save version info
-    /var/ossec/bin/wazuh-control info 2>&1 | tee /tmp/version.txt
+    # Show the manager's version
+    /var/ossec/bin/wazuh-control info 2>&1
     
     # Set permissions
     chown wazuh:wazuh /var/ossec/etc/rules/*

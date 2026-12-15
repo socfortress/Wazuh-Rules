@@ -8,8 +8,8 @@
 # 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.7) with no published ports.
 # 2. Installs every *.xml of this repository the way wazuh_socfortress_rules.sh does (flattened into etc/rules, its
 #    decoder files moved to etc/decoders) and the SOCFortress <ruleset> block, then the CDB lists with the installer's
-#    own install_lists, run twice (the second must keep a list the manager changed, and ossec.conf), and archives
-#    every event.
+#    own install_lists, run three times (the others must keep a list the manager changed, write nothing through a link
+#    and leave ossec.conf as it was), and archives every event.
 # 3. Fails if wazuh-analysisd -t prints anything about these rules, or anything about the whole ruleset that
 #    tests/analysisd_known.txt doesn't list (checked on the default image only).
 # 4. Runs tests/cases.py.
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
     --image) IMAGE="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     --phase) PHASES+=(--phase "$2"); shift 2 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -136,6 +136,14 @@ in_c grep -qx '/root/.zshrc:' /var/ossec/etc/lists/bash_profile || { echo "insta
 case "$AGAIN" in *"Kept /var/ossec/etc/lists/bash_profile"*) ;; *) echo "install_lists didn't say it kept bash_profile" >&2; exit 1 ;; esac
 [ "$(in_c sha256sum /var/ossec/etc/ossec.conf)" = "$CONF_SUM" ] || { echo "a second install_lists changed ossec.conf" >&2; exit 1; }
 in_c cp /tmp/Wazuh-Rules/Auditd/bash_profile /var/ossec/etc/lists/bash_profile  # the cases read the repository's lists
+echo "[*] install_lists with a link where common-ports goes: it keeps the link and writes nothing through it"
+in_c sh -c 'mv /var/ossec/etc/lists/common-ports /tmp/common-ports && ln -s /tmp/linked-list /var/ossec/etc/lists/common-ports'
+LINKED="$(run_install_lists)"
+printf '%s\n' "$LINKED" | sed 's/^/    /'
+if in_c test -e /tmp/linked-list; then echo "install_lists wrote through a link" >&2; exit 1; fi
+case "$LINKED" in *"Kept /var/ossec/etc/lists/common-ports, a symbolic link"*) ;; *) echo "install_lists didn't say it kept the link" >&2; exit 1 ;; esac
+[ "$(in_c sha256sum /var/ossec/etc/ossec.conf)" = "$CONF_SUM" ] || { echo "install_lists changed ossec.conf" >&2; exit 1; }
+in_c sh -c 'rm /var/ossec/etc/lists/common-ports && mv /tmp/common-ports /var/ossec/etc/lists/common-ports'
 
 # Test-only: archive every event (inject.py reads verdicts from archives.json), and drop what the vulnerability
 # feed download wrote during the image's first boot.

@@ -34,7 +34,8 @@ python3 -I tests/cases.py --list             # print the cases
 `run_tests.sh` installs every `.xml` of the repository the way `wazuh_socfortress_rules.sh` does, and the CDB lists
 with that script's own `install_lists`, fails if `wazuh-analysisd -t` names one of these rules, then runs `cases.py`.
 It runs `install_lists` a second time after adding a line of its own to the installed `bash_profile`, and fails unless
-that run keeps the list, says it did, and leaves `ossec.conf` as it was. The events go through analysisd's
+that run keeps the list, says it did, and leaves `ossec.conf` as it was. A third run, with a link where `common-ports`
+goes, must keep the link and write nothing through it. The events go through analysisd's
 queue socket the way the agent and the cloud modules send them (`Agentic AI Attacks/tests/inject.py`), so
 they take the production decode path: Windows events as eventchannel messages, cloud events as the JSON
 the aws-s3, gcp-pubsub, github, office365 and ms-graph modules send.
