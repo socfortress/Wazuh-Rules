@@ -38,6 +38,14 @@ Remember to exclude Wazuh's default auditd decoder and rules within the `ossec.c
   </ruleset>
   ```
 
+## Shell startup files (200120)
+
+200120 alerts on an auditd PATH record whose `audit.directory.name` is one of the files in `bash_profile`, written out
+in full as in the list (`/etc/profile`, `/root/.bashrc`). A `.bashrc`, `.bash_profile` or `.profile` anywhere else ends
+on 200121. `wazuh_socfortress_rules.sh` copies the list to `/var/ossec/etc/lists` and names it in the `<ruleset>`, and
+keeps a `bash_profile` your manager already has: see [CDB lists](../README.md#cdb-lists). Without it, Wazuh ignores
+200120 (warning 7616).
+
 
 <!-- CONTACT -->
 ## Need Help?

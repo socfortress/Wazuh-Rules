@@ -33,7 +33,7 @@
   <!-- https://github.com/SigmaHQ/sigma/blob/master/rules/linux/auditd/lnx_auditd_alter_bash_profile.yml -->
   <rule id="200120" level="12">
   <if_sid>200112</if_sid>
-  <list field="audit.directory.name" lookup="address_match_key">etc/lists/bash_profile</list>
+  <list field="audit.directory.name" lookup="match_key">etc/lists/bash_profile</list>
   <description>Detects change of user environment. Adversaries can insert code into these files to gain persistence each time a user logs in or opens a new shell.</description>
   <mitre>
     <id>T1546</id>

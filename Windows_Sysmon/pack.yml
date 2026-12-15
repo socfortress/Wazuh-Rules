@@ -82,7 +82,7 @@ prerequisites:
     text: The Sysmon New Events pack, whose rule 109212 (every Sysmon Event 29) these rules hang on
   - kind: cdb_list
     rules: ["102503"]
-    text: CDB list etc/lists/common-ports (this folder's common-ports file), declared as a <list> in the manager's <ruleset>
+    text: Windows_Sysmon/common-ports from socfortress/Wazuh-Rules (destination ports that don't alert), copied to /var/ossec/etc/lists on the manager (owner wazuh) and named in the <ruleset> of ossec.conf. wazuh_socfortress_rules.sh does both
     snippet: |
       <list>etc/lists/common-ports</list>
   - kind: endpoint_script

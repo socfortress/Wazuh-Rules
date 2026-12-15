@@ -123,6 +123,11 @@ restore_backup() {
     \cp -r /tmp/wazuh_rules_backup/* /var/ossec/etc/rules/
     chown wazuh:wazuh /var/ossec/etc/rules/*
     chmod 660 /var/ossec/etc/rules/*
+    # ossec.conf as it was before install_lists named the CDB lists (a list it added stays: unnamed, it is unused)
+    if [[ -n "${OSSEC_CONF_BACKUP:-}" && -f "$OSSEC_CONF_BACKUP" ]]; then
+        logger -e "Restoring /var/ossec/etc/ossec.conf from $OSSEC_CONF_BACKUP..."
+        \cp -p "$OSSEC_CONF_BACKUP" /var/ossec/etc/ossec.conf
+    fi
     restart_service "wazuh-manager"
     rm -rf /tmp/Wazuh-Rules
 }
@@ -166,6 +171,55 @@ move_decoders() {
     done
 }
 
+# Install the CDB lists that rules look up (<list> in a rule file), from the repository cloned at $1: each list is
+# copied to /var/ossec/etc/lists, unless the manager has one of that name already, and named in the <ruleset> of
+# ossec.conf, where Wazuh loads lists from. A rule whose list isn't named there is ignored (warning 7616). A list is
+# where a manager says what is normal (common-ports), so one already there is kept, with a warning when it differs.
+# ossec.conf is backed up first to a new file (mktemp: ossec.conf can hold keys), which restore_backup puts back.
+# tests/check_packs.py checks that "lists" names every list a rule reads, and tests/run_tests.sh installs the lists
+# with this function.
+install_lists() {
+    local repo="$1"
+    local lists=(
+        "Auditd/bash_profile"
+        "Windows Powershell/malicious-powershell"
+        "Windows_Sysmon/common-ports"
+    )
+    local python="/var/ossec/framework/python/bin/python3"
+    local list name added backup paths=()
+
+    backup="$(mktemp /tmp/wazuh_ossec.conf.XXXXXX)" || return 1
+    if ! \cp -p /var/ossec/etc/ossec.conf "$backup"; then
+        rm -f "$backup"
+        return 1
+    fi
+    OSSEC_CONF_BACKUP="$backup"
+    logger "Backed up /var/ossec/etc/ossec.conf to $backup"
+    for list in "${lists[@]}"; do
+        name="${list##*/}"
+        if [[ ! -f "/var/ossec/etc/lists/$name" ]]; then
+            logger "Installing CDB list $name into /var/ossec/etc/lists"
+            \cp "$repo/$list" "/var/ossec/etc/lists/$name" || return 1
+            chown wazuh:wazuh "/var/ossec/etc/lists/$name"
+            chmod 660 "/var/ossec/etc/lists/$name"
+        elif [[ "$(sha256sum < "/var/ossec/etc/lists/$name")" != "$(sha256sum < "$repo/$list")" ]]; then
+            logger -w "Kept /var/ossec/etc/lists/$name, which differs from SOCFortress's $list: compare the two"
+        fi
+        paths+=("etc/lists/$name")
+    done
+
+    if [[ ! -x "$python" ]]; then
+        logger -e "$python could not be found: add $(printf '<list>%s</list> ' "${paths[@]}")to the <ruleset> of /var/ossec/etc/ossec.conf by hand"
+        return 1
+    fi
+    added="$("$python" -I "$repo/tools/declare_cdb_lists.py" /var/ossec/etc/ossec.conf "${paths[@]}")" || return 1
+    if [[ -n "$added" ]]; then
+        logger "Named in the <ruleset> of /var/ossec/etc/ossec.conf: ${added//$'\n'/ }"
+    else
+        logger "The <ruleset> of /var/ossec/etc/ossec.conf already names every CDB list"
+    fi
+}
+
 # Clone and install SOCFortress rules
 clone_rules() {
     logger "Beginning the installation process"
@@ -203,6 +257,11 @@ clone_rules() {
     # Move decoders to appropriate directory
     move_decoders
     
+    # Install the CDB lists the rules read
+    if ! install_lists /tmp/Wazuh-Rules; then
+        logger -w "The CDB lists are not all installed: until they are, Wazuh ignores the rules that read them"
+    fi
+    
     # Save version info
     /var/ossec/bin/wazuh-control info 2>&1 | tee /tmp/version.txt
     
@@ -236,7 +295,7 @@ main() {
     # Confirmation prompt unless skipped
     if [[ "$SKIP_CONFIRMATION" != "true" ]]; then
         while true; do
-            read -p "Do you wish to configure Wazuh with the SOCFortress ruleset? WARNING - Files in /var/ossec/etc/rules with the same name as a SOCFortress file will be replaced, and where one of your rules has the same ID as a SOCFortress rule, Wazuh 4.5 and later silently drop one of the two (older versions fail to start). Back up your rules first... continue? (y/n) " yn
+            read -p "Do you wish to configure Wazuh with the SOCFortress ruleset? WARNING - Files in /var/ossec/etc/rules with the same name as a SOCFortress file will be replaced, the SOCFortress CDB lists are added to /var/ossec/etc/lists (a list already there is kept) and to the <ruleset> of ossec.conf, and where one of your rules has the same ID as a SOCFortress rule, Wazuh 4.5 and later silently drop one of the two (older versions fail to start). Back up your rules first... continue? (y/n) " yn
             case $yn in
                 [Yy]* ) break;;
                 [Nn]* ) exit;;
@@ -256,5 +315,8 @@ main() {
     logger "Installation process completed"
 }
 
-# Run the main function
-main "$@"
+# Run the main function, unless this file is sourced (tests/run_tests.sh sources it to test install_lists).
+# Read from a pipe (curl ... | bash), BASH_SOURCE is empty and main runs.
+if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
+    main "$@"
+fi

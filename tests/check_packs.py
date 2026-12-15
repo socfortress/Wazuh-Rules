@@ -8,6 +8,9 @@ in "xml" into etc/rules, flattened, then moves its decoder files to etc/decoders
 - a file ending in "xml" is not directly inside a pack folder, or not listed exactly once in its pack.yml;
 - two such files share a name (the second one copied replaces the first in etc/rules);
 - the decoder files the packs list are not exactly the ones the installer and tests/run_tests.sh move;
+- a rule reads a CDB list that its pack's folder doesn't ship, that the installer's install_lists doesn't install, or
+  that no cdb_list prerequisite names with the rule; the installer installs a list no rule reads; or a list has a line
+  that Wazuh would drop (no ':') or read as another key (spaces around the key, quotes), or a key twice;
 - a pack.yml has an unknown, missing or misshapen key;
 - a rule ID is defined twice (Wazuh 4.5 and later keep the first one loaded and drop the other: warning 7612);
 - a rule's ID is outside its pack's ranges, or two packs' ranges overlap;
@@ -58,6 +61,9 @@ BLOCK_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # tab and newline allow
 
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 RULE_TAG = re.compile(r"<rule\b([^>]*)>")
+RULE_BLOCK = re.compile(r"<rule\b([^>]*)>(.*?)</rule>", re.S)
+LIST_ELEMENT = re.compile(r"<list\b[^>]*>([^<]*)</list>")
+LIST_IN_ETC = re.compile(r"etc/lists/([A-Za-z0-9][A-Za-z0-9._-]*)")
 DECODER_TAG = re.compile(r"<decoder\b")
 GROUP_NAME = re.compile(r"<group\s+name\s*=\s*(?:\"([^\"]*)\"|'([^']*)')\s*>")
 GROUP_ELEMENT = re.compile(r"<group>([^<]*)</group>")
@@ -87,6 +93,7 @@ class Pack:
         self.rules = {}       # rule ID -> file name, overwrite="yes" rules left out
         self.overwrites = {}  # rule ID -> file name
         self.groups = set()
+        self.list_reads = []  # (rule ID, the <list> path, file name)
 
 
 def attr(tag, name):
@@ -212,6 +219,10 @@ def check_rule_file(pack, name, errors):
     names = [a or b for a, b in GROUP_NAME.findall(text)] + GROUP_ELEMENT.findall(text)
     for value in names:
         pack.groups.update(g.strip() for g in value.split(",") if g.strip())
+    for tag, body in RULE_BLOCK.findall(text):
+        rid = attr(tag, "id")
+        if rid and rid.isdigit():
+            pack.list_reads += [(int(rid), path, name) for path in LIST_ELEMENT.findall(body)]
 
 
 def check_decoder_file(pack, name, errors):
@@ -444,6 +455,91 @@ def check_decoders(packs, errors):
             errors.append("%s: moves %s, which no pack lists under decoders" % (source, name))
 
 
+def installed_lists(errors):
+    """The CDB list files wazuh_socfortress_rules.sh's install_lists installs, as "folder/file"."""
+    installer = (REPO / INSTALLER).read_text(encoding="utf-8")
+    m = re.search(r"\blists=\(\s*(.*?)\)", installer, re.S)
+    if not m:
+        errors.append("%s: can't find install_lists' list of CDB list files" % INSTALLER)
+        return []
+    return re.findall(r"\"([^\"]+)\"", m.group(1))
+
+
+def covers(rules, rid):
+    """Whether a prerequisite's rules (absent: the whole pack) include rule RID."""
+    if rules is None:
+        return True
+    spans = [range_value(v) for v in rules] if isinstance(rules, list) else []
+    return any(span and span[0] <= rid <= span[1] for span in spans)
+
+
+def check_list_file(entry, errors):
+    """A CDB list as Wazuh compiles it (src/analysisd/lists_make.c): a key and a value per line, split at the first
+    ':'. Wazuh drops a line without one, keeps spaces as part of the key, and reads quotes as quoting."""
+    try:
+        text = (REPO / entry).read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        errors.append("%s: not UTF-8" % entry)
+        return
+    if not text.endswith("\n"):
+        errors.append("%s: doesn't end with a newline" % entry)
+    seen = {}
+    for n, line in enumerate(text.split("\n"), 1):
+        if not line.strip():
+            continue
+        where = "%s:%d" % (entry, n)
+        if BLOCK_CONTROL.search(line) or "\t" in line:
+            errors.append("%s: has control characters" % where)
+        elif '"' in line:
+            errors.append("%s: has a quote, which Wazuh reads as quoting the key or value" % where)
+        elif ":" not in line:
+            errors.append("%s: %r has no ':', so Wazuh drops it" % (where, line))
+        else:
+            key = line.split(":", 1)[0]
+            if not key or key != key.strip():
+                errors.append("%s: the key %r is empty or has spaces around it, which stay part of it" % (where, key))
+            elif key in seen:
+                errors.append("%s: the key %r is also on line %d" % (where, key, seen[key]))
+            else:
+                seen[key] = n
+
+
+def check_lists(packs, errors):
+    installed = installed_lists(errors)
+    targets = {}
+    for entry in installed:
+        targets.setdefault(entry.rsplit("/", 1)[-1], []).append(entry)
+        if (REPO / entry).is_file():
+            check_list_file(entry, errors)
+        else:
+            errors.append("%s: install_lists installs %s, which is not a file of this repository" % (INSTALLER, entry))
+    for name, entries in sorted(targets.items()):
+        if len(entries) > 1:
+            errors.append("%s: install_lists installs %s, all as etc/lists/%s" % (INSTALLER, " and ".join(entries), name))
+    read = set()
+    for folder, pack in sorted(packs.items()):
+        prerequisites = [p for p in pack.data.get("prerequisites") or [] if isinstance(p, dict) and p.get("kind") == "cdb_list"]
+        for rid, path, name in pack.list_reads:
+            rel = "%s/%s" % (folder, name)
+            m = LIST_IN_ETC.fullmatch(path)
+            if not m:
+                errors.append("%s: rule %d reads the list %r: one this repository ships is etc/lists/<file>" % (rel, rid, path))
+                continue
+            entry = "%s/%s" % (folder, m.group(1))
+            read.add(entry)
+            if not (REPO / entry).is_file():
+                errors.append("%s: rule %d reads %s, but %s has no file %s for the installer to install"
+                              % (rel, rid, path, folder, m.group(1)))
+            elif entry not in installed:
+                errors.append("%s: install_lists doesn't install %s, which rule %d of %s reads" % (INSTALLER, entry, rid, rel))
+            snippet = "<list>%s</list>" % path
+            if not any(snippet in (p.get("snippet") or "") and covers(p.get("rules"), rid) for p in prerequisites):
+                errors.append("%s/pack.yml: no cdb_list prerequisite names rule %d with the snippet %s" % (folder, rid, snippet))
+    for entry in installed:
+        if entry not in read and (REPO / entry).is_file():
+            errors.append("%s: install_lists installs %s, which no rule of its pack reads" % (INSTALLER, entry))
+
+
 def check_stock(packs, directory, errors):
     stock = set()
     for path in sorted(Path(directory).glob("*.xml")):
@@ -493,6 +589,7 @@ def main():
     packs = load(errors)
     check_repository(packs, errors)
     check_decoders(packs, errors)
+    check_lists(packs, errors)
     if args.stock:
         check_stock(packs, args.stock, errors)
     if args.ranges:
