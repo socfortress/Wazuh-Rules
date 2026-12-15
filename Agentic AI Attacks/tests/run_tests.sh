@@ -3,7 +3,7 @@
 #
 #   bash "Agentic AI Attacks/tests/run_tests.sh" --upstream /path/to/agentic-attack-detections [--image IMAGE] [--keep]
 #
-# 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.7) with no published ports.
+# 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.11) with no published ports.
 # 2. Installs every *.xml of this repository the way wazuh_socfortress_rules.sh does (flattened into etc/rules, its
 #    decoder files moved to etc/decoders) and the SOCFortress <ruleset> block, and archives every event.
 # 3. Fails if wazuh-analysisd -t prints anything about the 210000-213999 rules or their files.
@@ -14,7 +14,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-IMAGE="wazuh/wazuh-manager:4.14.7"
+IMAGE="wazuh/wazuh-manager:4.14.11"
 UPSTREAM=""
 KEEP=0
 PYTHON="${PYTHON:-python3}"

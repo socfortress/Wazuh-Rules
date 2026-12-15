@@ -149,7 +149,7 @@ Review the XML diff before you commit, because these rules run on the manager. T
 
 ## Tests
 
-`tests/run_tests.sh` starts a throwaway `wazuh/wazuh-manager:4.14.7` container with no published ports. It installs this repository's XML files the way `wazuh_socfortress_rules.sh` does, with the SOCFortress `<ruleset>` block, and checks that `wazuh-analysisd -t` reports nothing about these rules. Then it injects events into the real analysisd through its queue socket. Windows events use the agent's eventchannel wire format, so they take the production `windows_eventchannel` decode path.
+`tests/run_tests.sh` starts a throwaway `wazuh/wazuh-manager:4.14.11` container with no published ports. It installs this repository's XML files the way `wazuh_socfortress_rules.sh` does, with the SOCFortress `<ruleset>` block, and checks that `wazuh-analysisd -t` reports nothing about these rules. Then it injects events into the real analysisd through its queue socket. Windows events use the agent's eventchannel wire format, so they take the production `windows_eventchannel` decode path.
 
 - **Upstream fixtures:** every event in upstream `tests/sigma/fixtures` (true matches and near misses, 1,767 events across the targets) is built as the Sysmon or access log event of each target of its rule. A case passes when one of that rule's Wazuh rules is final exactly when the converted rule should match. For every event, the converter's boolean form must also agree with pySigma's evaluation of the original rule.
 - **Hand-written cases:** 78 events for the Suricata, AWS (both bursts, with near misses) and YARA files, plus controls that must keep their existing rules (an ET alert stays 100004, ConsoleLogin stays 80253, a non-ThreatDefence YARA hit stays 200103).

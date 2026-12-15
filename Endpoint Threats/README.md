@@ -248,7 +248,7 @@ Each rule therefore also lists those rules in its `<if_sid>`.
 Run it again after a Wazuh upgrade, or after a change to a rule that shares a parent with these:
 
 ```sh
-docker create --name stock wazuh/wazuh-manager:4.14.7
+docker create --name stock wazuh/wazuh-manager:4.14.11
 docker cp stock:/var/ossec/ruleset/rules /tmp/stock-rules && docker rm stock
 python3 -I tests/rule_parents.py --stock /tmp/stock-rules --write "Endpoint Threats/203000-endpoint_threats_windows.xml"
 ```

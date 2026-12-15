@@ -6,7 +6,7 @@
 #
 #   bash tests/run_tests.sh [--image IMAGE] [--keep] [--phase NAME ...]
 #
-# 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.7) with no published ports.
+# 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.11) with no published ports.
 # 2. Installs every *.xml of this repository the way wazuh_socfortress_rules.sh does (flattened into etc/rules, its
 #    decoder files moved to etc/decoders) and the SOCFortress <ruleset> block, then the CDB lists with the installer's
 #    own install_lists, run three times (the others must keep a list the manager changed, write nothing through a link
@@ -21,7 +21,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
-DEFAULT_IMAGE="wazuh/wazuh-manager:4.14.7"
+DEFAULT_IMAGE="wazuh/wazuh-manager:4.14.11"
 IMAGE="$DEFAULT_IMAGE"
 KEEP=0
 PHASES=()

@@ -1,4 +1,5 @@
-# ATT&CK technique IDs in the MITRE database of Wazuh 4.14.7 (/var/ossec/var/db/mitre.db), not deprecated or revoked.
+# ATT&CK technique IDs in the MITRE database of Wazuh 4.14.11 (/var/ossec/var/db/mitre.db; 4.14.7's has the same),
+# not deprecated or revoked.
 # build_rules.py keeps a rule's technique only if it is listed here (else its parent technique, else nothing):
 # analysisd logs a WARNING for every alert that carries an ID its database does not have.
 # Refresh from a manager: sqlite3 /var/ossec/var/db/mitre.db "select r.external_id from reference r join technique t on t.id = r.id where r.source = 'mitre-attack' and r.external_id like 'T%' and t.deprecated = 0 and t.revoked_by is null"

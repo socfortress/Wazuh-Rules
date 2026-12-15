@@ -19,7 +19,7 @@ import declare_cdb_lists as dcl  # noqa: E402
 
 LISTS = ["etc/lists/bash_profile", "etc/lists/malicious-powershell", "etc/lists/common-ports"]
 
-# The <ruleset> of wazuh/wazuh-manager:4.14.7's ossec.conf, with what comes before and after it
+# The <ruleset> of wazuh/wazuh-manager:4.14.11's ossec.conf (4.14.7's is the same), with what comes before and after it
 STOCK = """<ossec_config>
   <localfile>
     <log_format>syslog</log_format>

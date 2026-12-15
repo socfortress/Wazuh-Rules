@@ -109,7 +109,7 @@ problems than that is only partly listed: of 53 exclusion rules ignored for nami
 pip install pyyaml
 python3 -I tests/check_packs.py                          # each pack.yml against the repository
 python3 -I tests/check_packs.py --ranges                 # every pack's rule ID ranges, in order
-docker create --name stock wazuh/wazuh-manager:4.14.7
+docker create --name stock wazuh/wazuh-manager:4.14.11
 docker cp stock:/var/ossec/ruleset/rules /tmp/stock-rules && docker rm stock
 python3 -I tests/check_packs.py --stock /tmp/stock-rules # also against Wazuh's own rule IDs
 ```
