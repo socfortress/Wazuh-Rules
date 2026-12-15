@@ -13,6 +13,19 @@ _We highly recommend Sysmon for your Wazuh deployment as it provides robust amou
 ## [Sysmon Install Script](https://github.com/socfortress/Wazuh-Rules/blob/main/Windows_Sysmon/sysmon_install.ps1)
 ## [Sysmon Config Used](https://github.com/SwiftOnSecurity/sysmon-config)
 
+## Uncommon destination ports (102503)
+
+102503 (level 10) alerts on a Sysmon network connection (event 3) to a destination port that isn't in `common-ports`.
+It hangs on every rule of the group `sysmon_event3`, so it is tried before the level-3 technique rules and Wazuh's
+92107 (level 4): a connection to an uncommon port ends on 102503, not on a technique rule it would also match. Wazuh's 92101
+(PowerShell over TCP, level 0) is tried first and isn't in that group, so PowerShell's TCP connections never reach
+102503.
+
+`common-ports` holds the ports that are normal on your network, one `PORT:` per line. `wazuh_socfortress_rules.sh`
+copies it to `/var/ossec/etc/lists` and names it in the `<ruleset>`, but keeps a `common-ports` your manager already
+has, so your additions survive the next run: see [CDB lists](../README.md#cdb-lists). The manager reads an edited list
+at its next restart. Without the list, Wazuh ignores 102503 (warning 7616).
+
 ## LSASS access, memory dumps and code injection (202000-202099)
 
 `202000-sysmon_lsass_dump_injection.xml` fills gaps in the stock ruleset found by replaying public

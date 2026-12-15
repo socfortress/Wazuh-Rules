@@ -19,6 +19,6 @@ prerequisites:
       <rule_exclude>0365-auditd_rules.xml</rule_exclude>
   - kind: cdb_list
     rules: ["200120"]
-    text: CDB list etc/lists/bash_profile (this folder's bash_profile file) on the manager, declared in the <ruleset>
+    text: Auditd/bash_profile from socfortress/Wazuh-Rules (the shell startup files 200120 watches), copied to /var/ossec/etc/lists on the manager (owner wazuh) and named in the <ruleset> of ossec.conf. wazuh_socfortress_rules.sh does both
     snippet: |
       <list>etc/lists/bash_profile</list>

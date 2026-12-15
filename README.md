@@ -145,6 +145,34 @@ _You can either manually download the .xml rule files onto your Wazuh Manager or
 
 ![Alt Text](https://github.com/socfortress/Wazuh-Rules/blob/main/images/run%20install.gif)
 
+#### CDB lists
+
+Three rules read a CDB list, and Wazuh ignores a rule whose list isn't loaded (warning 7616):
+
+| Rule | List | What it holds |
+|---|---|---|
+| 100543 | [`Windows Powershell/malicious-powershell`](Windows%20Powershell/malicious-powershell) | PowerView cmdlet names |
+| 102503 | [`Windows_Sysmon/common-ports`](Windows_Sysmon/common-ports) | Destination ports that don't alert |
+| 200120 | [`Auditd/bash_profile`](Auditd/bash_profile) | Shell startup files |
+
+The script copies each list into `/var/ossec/etc/lists` and names it in the `<ruleset>` of
+`/var/ossec/etc/ossec.conf`. A list your manager already has is kept, since lists are where a manager says what is
+normal on its network: the script says so when yours differs from ours. If the manager then fails to restart, the
+script copies your rule files and `ossec.conf` back from its backups.
+
+To install a list by hand, `common-ports` for one:
+
+```sh
+cp Windows_Sysmon/common-ports /var/ossec/etc/lists/common-ports
+chown wazuh:wazuh /var/ossec/etc/lists/common-ports
+chmod 660 /var/ossec/etc/lists/common-ports
+```
+
+Then add `<list>etc/lists/common-ports</list>` to the `<ruleset>` block of `/var/ossec/etc/ossec.conf` and restart the
+manager (`systemctl restart wazuh-manager`). Each time the manager starts, it rebuilds a list's `.cdb` file when the
+list is newer, so a list you edit takes effect at the next restart. On a cluster, the master's `etc/lists` reaches the
+workers, but `ossec.conf` doesn't: every node needs the `<list>` lines.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- CONTRIBUTING -->
@@ -206,6 +234,13 @@ A prerequisite's `kind` is one of:
 A new rule takes an unused ID inside its pack's ranges. A new pack takes a range no other pack uses, clear of Wazuh's own
 rule IDs (`python3 -I tests/check_packs.py --ranges` lists every pack's ranges). A new decoder file also goes in the decoder lists
 of `wazuh_socfortress_rules.sh` and `tests/run_tests.sh`.
+
+A rule that reads a CDB list names it as `etc/lists/NAME`. The list file goes in the pack's folder and in the `lists` of
+`install_lists` in `wazuh_socfortress_rules.sh` (which `tests/run_tests.sh` uses too), and a `cdb_list` prerequisite
+names the rule with the snippet `<list>etc/lists/NAME</list>`. A list holds one `key:value` per line (the value may be
+empty, as in ours): Wazuh drops a line without a `:`, keeps spaces as part of the key and reads `"` as quoting. A
+`match_key` lookup compares the whole field with each key, letter case included. `tests/check_packs.py` checks all of
+this.
 
 Every pull request runs these checks, which you can run yourself:
 

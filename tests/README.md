@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, Sysmon Event 29, Event 7 exclusions, PowerShell 100550)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, Sysmon Event 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -21,7 +21,9 @@ manager.
 | `Windows Sigma Rules/300001-win_sigma_rules_builtin.xml` | 300001-300007 |
 | `OpenCTI/100623-opencti.xml` | 100623-100625 |
 | `Exclusion Rules/900000-exclusion_rules.xml` | 900123-900145, 900169-900186 (the Sysmon Event 7 exclusions) |
-| `Windows Powershell/100535-win_powershell_rules.xml` | 100534, 100550 |
+| `Windows Powershell/100535-win_powershell_rules.xml` | 100534, 100543, 100550 |
+| `Windows_Sysmon/102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml` | 102503 |
+| `Auditd/200110-auditd.xml` | 200120 |
 
 ```sh
 bash tests/run_tests.sh                      # every phase
@@ -29,8 +31,11 @@ bash tests/run_tests.sh --phase gcp --keep   # one phase, keep the container aft
 python3 -I tests/cases.py --list             # print the cases
 ```
 
-`run_tests.sh` installs every `.xml` of the repository the way `wazuh_socfortress_rules.sh` does, fails if
-`wazuh-analysisd -t` names one of these rules, then runs `cases.py`. The events go through analysisd's
+`run_tests.sh` installs every `.xml` of the repository the way `wazuh_socfortress_rules.sh` does, and the CDB lists
+with that script's own `install_lists`, fails if `wazuh-analysisd -t` names one of these rules, then runs `cases.py`.
+It runs `install_lists` a second time after adding a line of its own to the installed `bash_profile`, and fails unless
+that run keeps the list, says it did, and leaves `ossec.conf` as it was. A third run, with a link where `common-ports`
+goes, must keep the link and write nothing through it. The events go through analysisd's
 queue socket the way the agent and the cloud modules send them (`Agentic AI Attacks/tests/inject.py`), so
 they take the production decode path: Windows events as eventchannel messages, cloud events as the JSON
 the aws-s3, gcp-pubsub, github, office365 and ms-graph modules send.
@@ -65,6 +70,13 @@ exclusion at level 1. An unsigned DLL at the same path must stay on 106118 at le
 another program or another folder on 106120.
 The `windows_powershell` phase sends the classic Windows PowerShell log's event 400 (an engine starts), which ends on
 100550, and 403, which ends on its parent 100534.
+The `cdb_lists` phase sends the three rules that read a CDB list their events. 100543 takes a PowerShell script block
+that is exactly a cmdlet of `malicious-powershell` (with parameters, or in lower case, it stays on 100541), and the
+controls show the cmdlets other rules take first (stock 91806 Get-NetUser, 101318 Get-DomainUser). 102503 takes a
+Sysmon network connection to a port outside `common-ports`, before the technique rules and stock 92107 can, but not one
+to port 443, nor PowerShell's, which stock 92101 takes first at level 0. 200120 takes an auditd PATH record naming a listed shell startup file, while a `.bashrc` under `/home`
+ends on 200121 and another file under `/etc/profile.d` on 200112. Each port case has its own destination address,
+since 102502 alerts on a second connection to one.
 Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 210110, 210111)
 count only that phase's events.
 
@@ -75,8 +87,7 @@ on first boot (several GB within minutes); the script stops that and turns vulne
 
 `run_tests.sh` also compares everything `wazuh-analysisd -t` prints about the installed ruleset with
 `analysisd_known.txt`. Each line there is a message about a rule that Wazuh ignores today: stock rules whose lists the
-SOCFortress `<ruleset>` block doesn't load, and three rules that need a CDB list the installer doesn't install. A
-message that isn't listed fails the run, and so does a listed one that is gone, so a change can't break a rule unseen
+SOCFortress `<ruleset>` block doesn't load. A message that isn't listed fails the run, and so does a listed one that is gone, so a change can't break a rule unseen
 and the file stays true. The check applies to the default image only, and leaves out messages about the host rather
 than the ruleset (analysisd's file descriptor limit, which GitHub's runners don't let it raise). analysisd prints at
 most 50 messages per rule file and drops the earliest (`ERRORLIST_MAXSIZE` in its source), so a file with more
@@ -95,9 +106,23 @@ python3 -I tests/check_packs.py --stock /tmp/stock-rules # also against Wazuh's 
 
 `check_packs.py` fails when a rule or decoder file isn't listed in its folder's `pack.yml` (or isn't directly inside a
 pack folder), when two files share a name, when a rule ID is used twice or falls outside its pack's ranges, when two
-packs' ranges overlap, and when a prerequisite names a rule the pack doesn't have. With `--stock` it also fails when a
-range holds one of Wazuh's own rule IDs. CI (`.github/workflows/ci.yml`) runs it and `run_tests.sh` on every pull
+packs' ranges overlap, and when a prerequisite names a rule the pack doesn't have. It also fails when a rule reads a CDB
+list that its folder doesn't ship, that `install_lists` doesn't install or that no `cdb_list` prerequisite names, when
+`install_lists` installs a list no rule reads, and when a list has a line Wazuh would drop or read as another key (no
+`:`, spaces around the key, a `"`) or a key twice. With `--stock` it also fails when a range holds one of Wazuh's own
+rule IDs. CI (`.github/workflows/ci.yml`) runs it and `run_tests.sh` on every pull
 request and every push to `main`.
+
+## Naming the CDB lists in `ossec.conf`
+
+```sh
+python3 -I -B -m unittest discover -s tests -p test_declare_cdb_lists.py -v
+```
+
+`install_lists` names the lists in the manager's `<ruleset>` with `tools/declare_cdb_lists.py`, run by the manager's
+own Python (3.8 or later). The tests check that it adds only the lists the file doesn't already name (comments left
+out, a list named as its `.cdb` counted), with the indentation and line endings of the block, that a second run
+changes nothing, and that a file with no `<ruleset>` or a path outside `etc/lists` is refused untouched.
 
 ## The release tool
 

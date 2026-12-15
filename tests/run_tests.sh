@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Tests the 202000-202799, Endpoint Threats, NemesIIS, Windows Sigma, MISP, OpenCTI and Sysmon Event 29 rules, the
-# Sysmon Event 7 exclusions and Windows PowerShell's 100534 and 100550 (tests/README.md lists their files and ranges) in
-# a throwaway local wazuh-manager container, never a live one.
+# Sysmon Event 7 exclusions, Windows PowerShell's 100534 and 100550, and the rules that read CDB lists (100543, 102503,
+# 200120; tests/README.md lists their files and ranges) in a throwaway local wazuh-manager container, never a live one.
 #
 #   bash tests/run_tests.sh [--image IMAGE] [--keep] [--phase NAME ...]
 #
 # 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.7) with no published ports.
 # 2. Installs every *.xml of this repository the way wazuh_socfortress_rules.sh does (flattened into etc/rules, its
-#    decoder files moved to etc/decoders) and the SOCFortress <ruleset> block, and archives every event.
+#    decoder files moved to etc/decoders) and the SOCFortress <ruleset> block, then the CDB lists with the installer's
+#    own install_lists, run three times (the others must keep a list the manager changed, write nothing through a link
+#    and leave ossec.conf as it was), and archives every event.
 # 3. Fails if wazuh-analysisd -t prints anything about these rules, or anything about the whole ruleset that
 #    tests/analysisd_known.txt doesn't list (checked on the default image only).
 # 4. Runs tests/cases.py.
@@ -24,14 +26,14 @@ KEEP=0
 PHASES=()
 PYTHON="${PYTHON:-python3}"
 # The rules under test, for the analysisd -t and runtime-warning checks.
-RULES_RE='\b(202[0-7][0-9]{2}|203[0-3][0-9]{2}|204[0-9]{3}|30000[1-7]|10062[0-5]|109212|1281[0-9]{2}|9001(2[3-9]|3[0-9]|4[0-5]|69|7[0-9]|8[0-6])|100534|100550)\b'
+RULES_RE='\b(202[0-7][0-9]{2}|203[0-3][0-9]{2}|204[0-9]{3}|30000[1-7]|10062[0-5]|109212|1281[0-9]{2}|9001(2[3-9]|3[0-9]|4[0-5]|69|7[0-9]|8[0-6])|100534|100543|100550|102503|200120)\b'
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --image) IMAGE="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     --phase) PHASES+=(--phase "$2"); shift 2 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -117,6 +119,32 @@ assert n == 1, "ruleset block not found"
 s2 = re.sub(r"(<vulnerability-detection>\s*<enabled>)yes(</enabled>)", r"\1no\2", s2)
 open(p, "w").write(s2)
 PY
+echo "[*] installing the CDB lists with wazuh_socfortress_rules.sh's install_lists"
+# The repository as the installer clones it, without .git (COPYFILE_DISABLE and --no-xattrs keep macOS metadata out).
+in_c mkdir -p /tmp/Wazuh-Rules
+( cd "$REPO" && COPYFILE_DISABLE=1 tar --no-xattrs --exclude=.git -cf - . ) \
+  | docker exec -i "$NAME" tar --warning=no-unknown-keyword -xf - -C /tmp/Wazuh-Rules
+run_install_lists() { in_c bash -c 'source /tmp/Wazuh-Rules/wazuh_socfortress_rules.sh && install_lists /tmp/Wazuh-Rules'; }
+run_install_lists | sed 's/^/    /'
+in_c grep -n '<list>' /var/ossec/etc/ossec.conf | sed 's/^/    /'
+echo "[*] install_lists again, with a line of the manager's own in bash_profile: it keeps that list, and ossec.conf"
+CONF_SUM="$(in_c sha256sum /var/ossec/etc/ossec.conf)"
+in_c sh -c 'echo "/root/.zshrc:" >> /var/ossec/etc/lists/bash_profile'
+AGAIN="$(run_install_lists)"
+printf '%s\n' "$AGAIN" | sed 's/^/    /'
+in_c grep -qx '/root/.zshrc:' /var/ossec/etc/lists/bash_profile || { echo "install_lists replaced a list the manager changed" >&2; exit 1; }
+case "$AGAIN" in *"Kept /var/ossec/etc/lists/bash_profile"*) ;; *) echo "install_lists didn't say it kept bash_profile" >&2; exit 1 ;; esac
+[ "$(in_c sha256sum /var/ossec/etc/ossec.conf)" = "$CONF_SUM" ] || { echo "a second install_lists changed ossec.conf" >&2; exit 1; }
+in_c cp /tmp/Wazuh-Rules/Auditd/bash_profile /var/ossec/etc/lists/bash_profile  # the cases read the repository's lists
+echo "[*] install_lists with a link where common-ports goes: it keeps the link and writes nothing through it"
+in_c sh -c 'mv /var/ossec/etc/lists/common-ports /tmp/common-ports && ln -s /tmp/linked-list /var/ossec/etc/lists/common-ports'
+LINKED="$(run_install_lists)"
+printf '%s\n' "$LINKED" | sed 's/^/    /'
+if in_c test -e /tmp/linked-list; then echo "install_lists wrote through a link" >&2; exit 1; fi
+case "$LINKED" in *"Kept /var/ossec/etc/lists/common-ports, a symbolic link"*) ;; *) echo "install_lists didn't say it kept the link" >&2; exit 1 ;; esac
+[ "$(in_c sha256sum /var/ossec/etc/ossec.conf)" = "$CONF_SUM" ] || { echo "install_lists changed ossec.conf" >&2; exit 1; }
+in_c sh -c 'rm /var/ossec/etc/lists/common-ports && mv /tmp/common-ports /var/ossec/etc/lists/common-ports'
+
 # Test-only: archive every event (inject.py reads verdicts from archives.json), and drop what the vulnerability
 # feed download wrote during the image's first boot.
 in_c sed -i 's#<logall_json>no</logall_json>#<logall_json>yes</logall_json>#' /var/ossec/etc/ossec.conf

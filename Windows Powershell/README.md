@@ -9,6 +9,15 @@
 
 ## [Enable Powershell Logging](https://docs.splunk.com/Documentation/UBA/5.1.0/GetDataIn/AddPowerShell#:~:text=Configure%20module%20logging%20for%20PowerShell,on%20Module%20Logging%20to%20enabled.)
 
+## PowerView cmdlets (100543)
+
+100543 (level 12) alerts on a script block (event 4104, logged at Verbose) that is exactly one of the PowerView cmdlet
+names in `malicious-powershell`, letter case included: someone typing `Get-DomainController` at a prompt, for one. With
+arguments, in other letter case or inside a longer script, the block stays on 100541. Other rules take 7 of the list's
+122 names first: 101312, 101313 and 101318 (level 10), and Wazuh's own 91806 (level 3) for `Get-NetUser`.
+`wazuh_socfortress_rules.sh` copies the list to `/var/ossec/etc/lists` and names it in the `<ruleset>`: see
+[CDB lists](../README.md#cdb-lists). Without it, Wazuh ignores 100543 (warning 7616).
+
 
 <!-- CONTACT -->
 ## Need Help?

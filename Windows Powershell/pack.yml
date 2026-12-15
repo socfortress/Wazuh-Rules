@@ -25,6 +25,6 @@ prerequisites:
       </localfile>
   - kind: cdb_list
     rules: ["100543"]
-    text: CDB list etc/lists/malicious-powershell (this folder's malicious-powershell file of PowerView cmdlet names), declared as a <list> in the manager's <ruleset>
+    text: Windows Powershell/malicious-powershell from socfortress/Wazuh-Rules (PowerView cmdlet names), copied to /var/ossec/etc/lists on the manager (owner wazuh) and named in the <ruleset> of ossec.conf. wazuh_socfortress_rules.sh does both
     snippet: |
       <list>etc/lists/malicious-powershell</list>
