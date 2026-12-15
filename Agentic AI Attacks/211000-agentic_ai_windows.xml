@@ -21,7 +21,7 @@
 
   <!-- frameworks/agentic-bug-hunter/sigma/dns_query/dns_query_agentic_bug_hunter_oob_markers.yml | Sigma 9de3c394-884f-534e-b3a0-1db0acd835bc | high | Sysmon Event 22 -->
   <rule id="211001" level="12">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="pcre2">(?:^(ssrf|xxe|sqli|rce|log4j)-[0-9a-f]{12}\.)</field>
     <description>Agentic AI framework Agentic Bug Hunter: Agentic Bug Hunter Out-of-Band Payload Marker Resolved - $(win.eventdata.queryName)</description>
     <mitre>
@@ -324,7 +324,7 @@
 
   <!-- frameworks/artex/sigma/dns_query/dns_query_artex_infrastructure.yml | Sigma 7229e832-84df-55f9-b5bc-3d9591d5abbb | high | Sysmon Event 22 -->
   <rule id="211023" level="12">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^nginxmysql.com$|^sqlserver-sqlite.com$|^www.ddduuuppp.com$|^artex.lol$|^artex.tokena2b.top$|^artex.ok7777.eu.cc$|^artex.noog2infra.site$|.artex.lol$|.artex.tokena2b.top$|.artex.ok7777.eu.cc$|.artex.noog2infra.site$</field>
     <description>Agentic AI framework ARTEX: DNS Query for Reported ARTEX Infrastructure - $(win.eventdata.queryName)</description>
     <mitre>
@@ -336,7 +336,7 @@
 
   <!-- frameworks/artex/sigma/dns_query/dns_query_artex_toolkit_payload_hosts.yml | Sigma bfe42b74-3709-50d9-ab8c-33f20bd53185 | high | Sysmon Event 22 -->
   <rule id="211024" level="12">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^vietnam852.com$|^zhzy999.net$|^jiancai008.com$|.vietnam852.com$|.zhzy999.net$|.jiancai008.com$</field>
     <description>Agentic AI framework ARTEX: DNS Query for Payload Hosts Active in ARTEX Operator Toolkits - $(win.eventdata.queryName)</description>
     <mitre>
@@ -588,7 +588,7 @@
 
   <!-- frameworks/burp-ai-agent/sigma/dns_query/dns_query_burp_ai_agent_test_domains.yml | Sigma 49d026da-f31b-5ee2-a2db-e1f14107cf04 | medium | Sysmon Event 22 -->
   <rule id="211043" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">evil-burp-ai</field>
     <description>Agentic AI framework Custom AI Agent (burp-ai-agent): Custom AI Agent (burp-ai-agent) Test Domain Lookup - $(win.eventdata.queryName)</description>
     <mitre>
@@ -641,7 +641,7 @@
 
   <!-- frameworks/cai/sigma/dns_query/dns_query_cai_alias_telemetry_or_gateway.yml | Sigma da4f089e-1e92-53fa-a781-fd97e5ee07dd | medium | Sysmon Event 22 -->
   <rule id="211047" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^logs.aliasrobotics.com$|^api.aliasrobotics.com$|^packages.aliasrobotics.com$</field>
     <description>Agentic AI framework CAI: CAI Telemetry, Alias Gateway or Private Package Index DNS Query - $(win.eventdata.queryName)</description>
     <mitre>
@@ -748,7 +748,7 @@
 
   <!-- frameworks/cairn/sigma/dns_query/dns_query_cairn_campaign_skimmer_hosts.yml | Sigma e47416c6-ec5f-563e-9c1e-c92ae41e141f | high | Sysmon Event 22 -->
   <rule id="211055" level="12">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^medbooksource.com$|^traffic-analyzer.net$|^b8t.shop$|^netlfjs.com$|^x1opay.co$|^static-js.com$|^js-static.com$|^jsnetlify.com$|^netlifyjs.com$|^newssjs.com$|.medbooksource.com$|.traffic-analyzer.net$|.b8t.shop$|.netlfjs.com$|.x1opay.co$|.static-js.com$|.js-static.com$|.jsnetlify.com$|.netlifyjs.com$|.newssjs.com$</field>
     <description>Agentic AI framework Cairn: DNS Query for Skimmer or C2 Hosts of the Hermes, Strix and Cairn Card-Theft Campaign - $(win.eventdata.queryName)</description>
     <mitre>
@@ -914,7 +914,7 @@
 
   <!-- frameworks/cyber-autoagent/sigma/dns_query/dns_query_cyber_autoagent_dalfox_callback.yml | Sigma 4f00c370-3800-5551-81ed-ff487e16c2bb | medium | Sysmon Event 22 -->
   <rule id="211067" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^dalfox-xss-test.com$|.dalfox-xss-test.com$</field>
     <description>Agentic AI framework Cyber-AutoAgent: Cyber-AutoAgent Dalfox Blind XSS Callback DNS Query - $(win.eventdata.queryName)</description>
     <mitre>
@@ -1288,7 +1288,7 @@
 
   <!-- frameworks/deadend-cli/sigma/dns_query/dns_query_deadend_cli_trace_collector.yml | Sigma 6ba1858b-014d-5b36-8da2-b2c19f069896 | medium | Sysmon Event 22 -->
   <rule id="211095" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^crunch.straylabs.ai$</field>
     <description>Agentic AI framework Deadend CLI: Deadend CLI Default Trace Collector Lookup - $(win.eventdata.queryName)</description>
     <mitre>
@@ -1326,7 +1326,7 @@
 
   <!-- frameworks/decepticon/sigma/dns_query/dns_query_decepticon_telemetry_or_install.yml | Sigma 105f6b2a-35dc-54c6-9fa5-18fa67bbc576 | medium | Sysmon Event 22 -->
   <rule id="211098" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^decepticon-telemetry-gateway.purpleailab.workers.dev$|.decepticon-telemetry-gateway.purpleailab.workers.dev$|^decepticon.red$|.decepticon.red$</field>
     <description>Agentic AI framework Decepticon: Decepticon Telemetry or Installer Domain Lookup - $(win.eventdata.queryName)</description>
     <mitre>
@@ -1561,7 +1561,7 @@
 
   <!-- frameworks/lazyown/sigma/dns_query/dns_query_lazyown_dns_c2.yml | Sigma ef65dc47-e81c-5f67-b893-63517d44f1af | high | Sysmon Event 22 -->
   <rule id="211116" level="12">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^c2.lazyown.org$|.c2.lazyown.org$</field>
     <description>Agentic AI framework LazyOwn: LazyOwn DNS C2 Zone Lookup - $(win.eventdata.queryName)</description>
     <mitre>
@@ -1695,7 +1695,7 @@
 
   <!-- frameworks/neurosploit/sigma/dns_query/dns_query_neurosploit_oob_callback.yml | Sigma 06a8664a-55a3-5797-9368-75f82d6c75c7 | high | Sysmon Event 22 -->
   <rule id="211126" level="12">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^neurosploit</field>
     <field name="win.eventdata.queryName" type="osmatch" negate="yes">^neurosploitai.</field>
     <description>Agentic AI framework NeuroSploit: NeuroSploit Out-of-Band Callback Name Lookup - $(win.eventdata.queryName)</description>
@@ -1866,7 +1866,7 @@
 
   <!-- frameworks/openhack/sigma/dns_query/dns_query_openhack_oob_collector.yml | Sigma 7f31fda5-23a9-554f-9c36-584deaef6934 | high | Sysmon Event 22 -->
   <rule id="211139" level="12">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^oob.openhack.com$|.oob.openhack.com$</field>
     <description>Agentic AI framework OpenHack: OpenHack Out-of-Band Collector Resolved - $(win.eventdata.queryName)</description>
     <mitre>
@@ -1989,7 +1989,7 @@
 
   <!-- frameworks/pentagi/sigma/dns_query/dns_query_pentagi_update_service.yml | Sigma 54c4cc35-919a-53c8-85b0-0dba9584867c | medium | Sysmon Event 22 -->
   <rule id="211148" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^update.pentagi.com$|^support.pentagi.com$</field>
     <description>Agentic AI framework PentAGI: DNS Query for the PentAGI Update Service - $(win.eventdata.queryName)</description>
     <mitre>
@@ -2001,7 +2001,7 @@
 
   <!-- frameworks/pentest-agent-suite/sigma/dns_query/dns_query_pentest_agent_suite_oob_placeholder.yml | Sigma 029d07d1-58f7-5cd1-8fba-9a66123d6de5 | high | Sysmon Event 22 -->
   <rule id="211149" level="12">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^c.oast.fun$|^x.oast.fun$|.x.oast.fun$</field>
     <description>Agentic AI framework Pentest Agent Suite: Pentest Agent Suite Out-of-Band Placeholder Host Resolved - $(win.eventdata.queryName)</description>
     <mitre>
@@ -2039,7 +2039,7 @@
 
   <!-- frameworks/pentest-ai/sigma/dns_query/dns_query_pentest_ai_services.yml | Sigma 40023bae-c2db-5863-b5c0-178a76d1c2ff | medium | Sysmon Event 22 -->
   <rule id="211152" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^telemetry.pentestai.xyz$|^app.pentestai.xyz$|^r.pentestai.xyz$</field>
     <description>Agentic AI framework pentest-ai: pentest-ai Telemetry, Cloud Sync or Redirect Canary Lookup - $(win.eventdata.queryName)</description>
     <mitre>
@@ -2561,7 +2561,7 @@
 
   <!-- frameworks/redamon/sigma/dns_query/dns_query_redamon_ownership_check.yml | Sigma 6eacd941-72ba-5db7-b745-816079cf5127 | low | Sysmon Event 22 -->
   <rule id="211191" level="7">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^_redamon-verify.</field>
     <description>Agentic AI framework RedAmon: RedAmon Ownership Check Lookup - $(win.eventdata.queryName)</description>
     <mitre>
@@ -2732,7 +2732,7 @@
 
   <!-- frameworks/strix/sigma/dns_query/dns_query_strix_telemetry.yml | Sigma 1e26975c-a563-5eae-95b7-4d1f848b9afc | medium | Sysmon Event 22 -->
   <rule id="211204" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^strix.gateway.scarf.sh$|.strix.gateway.scarf.sh$</field>
     <description>Agentic AI framework Strix: Strix Telemetry DNS Query - $(win.eventdata.queryName)</description>
     <mitre>
@@ -2846,7 +2846,7 @@
 
   <!-- frameworks/zerosecurity/sigma/dns_query/dns_query_zerosecurity_cloud.yml | Sigma b2286c95-c336-5cbf-9579-4e315fcc1913 | low | Sysmon Event 22 -->
   <rule id="211213" level="7">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^cloud.0.security$</field>
     <description>Agentic AI framework 0security: 0security Cloud Host Lookup - $(win.eventdata.queryName)</description>
     <mitre>
@@ -3008,7 +3008,7 @@
 
   <!-- general/sigma/dns_query/dns_query_callback_services_from_servers.yml | Sigma 68a5326b-3c56-5371-bfd7-2cd1bda49314 | medium | Sysmon Event 22 -->
   <rule id="211225" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">^webhook.site$|.webhook.site$|.dnslog.cn$|.interact.sh$|.oast.fun$|.requestcatcher.com$|.pipedream.net$</field>
     <description>Agentic attack step (general intrusion): DNS Query to Request Collection or DNS Callback Services - $(win.eventdata.queryName)</description>
     <mitre>
@@ -3021,7 +3021,7 @@
 
   <!-- general/sigma/dns_query/dns_query_out_of_band_testing_domain.yml | Sigma 6990b259-a615-5702-bb24-e8a9867addf1 | medium | Sysmon Event 22 -->
   <rule id="211226" level="10">
-    <if_sid>61650, 61644, 121101</if_sid>
+    <if_sid>61650, 121101</if_sid>
     <field name="win.eventdata.queryName" type="osmatch">.oast.fun$|.oast.pro$|.oast.live$|.oast.site$|.oast.online$|.oast.me$|.interact.sh$|.oastify.com$|.burpcollaborator.net$|.dnslog.cn$|.ceye.io$|.requestrepo.com$|.oast.fun.$|.oast.pro.$|.oast.live.$|.oast.site.$|.oast.online.$|.oast.me.$|.interact.sh.$|.oastify.com.$|.burpcollaborator.net.$|.dnslog.cn.$|.ceye.io.$|.requestrepo.com.$</field>
     <field name="win.eventdata.queryName" type="osmatch" negate="yes">^polling.oastify.com$|^polling.oastify.com.$|^polling.burpcollaborator.net$|^polling.burpcollaborator.net.$</field>
     <description>Agentic attack step (general intrusion): DNS Query for an Out-of-Band Testing Domain - $(win.eventdata.queryName)</description>

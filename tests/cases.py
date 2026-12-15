@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
 (204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622), the OpenCTI rules
-(100623-100625), the Sysmon Event 29 rules (109212, 128101-128114), the Sysmon Event 7 exclusions (900123-900145,
+(100623-100625), the Sysmon Event 29 rules (109212, 128101-128114), the rules for Sysmon Events 6 and 17-25
+(109203-109208, 116101-116106, 117101-117106, 121101-121103, 121201), the Sysmon Event 7 exclusions (900123-900145,
 900169-900186), the classic Windows PowerShell log rules (100534, 100550) and the rules that read a CDB list (100543,
 102503, 200120), injected into a throwaway manager by run_tests.sh.
 
@@ -656,6 +657,91 @@ E29 = {
 }
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 SEVENZIP = r"C:\Program Files\7-Zip\7zG.exe"
+
+
+# Sysmon Events 6 and 16-25. Wazuh 4.4 and later have a level-0 rule for each (61608, 61644-61653), and analysisd tries
+# those before any rule hung beside them, so the SOCFortress rules for these events hang on Wazuh's (#89).
+
+def sysmon_event(eid, **fields):
+    """A Sysmon event of this ID: RuleName and UtcTime, then the event's own fields."""
+    data = {"ruleName": "-", "utcTime": "2026-12-15 10:00:00.000"}
+    data.update(fields)
+    return winevt(SYSMON, eid, eid, data)
+
+
+def pipe_event(eid, rule="-", name=r"\PSHost.133.1.DefaultAppDomain.powershell", image=PS):
+    """Event 17 (pipe created) or 18 (pipe connected)."""
+    return sysmon_event(eid, ruleName=rule, eventType="CreatePipe" if eid == 17 else "ConnectPipe", processGuid=guid(1),
+                        processId="4321", pipeName=name, image=image, user=SAMPLE_ACCOUNT)
+
+
+def wmi_event(eid, **fields):
+    """Event 19 (filter), 20 (consumer) or 21 (binding), as a WMI subscription's creation logs them."""
+    kind = {19: "WmiFilterEvent", 20: "WmiConsumerEvent", 21: "WmiBindingEvent"}[eid]
+    return sysmon_event(eid, eventType=kind, operation="Created", user=SAMPLE_ACCOUNT, **fields)
+
+
+def dns_event(name, image=r"C:\Program Files\Google\Chrome\Application\chrome.exe"):
+    return sysmon_event(22, processGuid=guid(1), processId="4321", queryName=name, queryStatus="0",
+                        queryResults="::ffff:93.184.216.34;", image=image, user=SAMPLE_ACCOUNT)
+
+
+# The RuleNames 116101-116106 and 117101-117106 match, in order (sysmon-modular's filter names).
+PIPE_RULE_NAMES = ["technique_id=T1021.002,technique_name=SMB/Windows Admin Shares",
+                   "technique_id=T1055; Possible Cobalt Strike post-exploitation jobs.",
+                   "technique_id=T1021.004,technique_name=Remote Services: SSH",
+                   "technique_id=T1059.001,technique_name=PowerShell",
+                   "technique_id=T1049,technique_name=System Network Connections Discovery",
+                   "technique_id=T1033,technique_name=System Owner/User Discovery"]
+HASHES = "SHA1=%s,MD5=%s,SHA256=%s,IMPHASH=%s" % ("1" * 40, "2" * 32, "3" * 64, "4" * 32)
+
+
+def sysmon_events():
+    filt = r'"\\.\root\subscription:__EventFilter.Name=\"Updater\""'
+    return [
+        ("Event 16: configuration changed, 200620 under Wazuh's 61644",
+         winevt(SYSMON, 16, 16, {"utcTime": "2026-12-15 10:00:00.000", "configuration": r"C:\Windows\sysmonconfig.xml",
+                                 "configurationFileHash": "SHA256=" + "5" * 64}), "200620", 3),
+    ] + [
+        ("Event 17: pipe created, RuleName " + name.split(",")[0].split(";")[0][13:], pipe_event(17, name), str(116101 + i), 3)
+        for i, name in enumerate(PIPE_RULE_NAMES)
+    ] + [
+        ("Event 17 with no RuleName stays on Wazuh's 61645", pipe_event(17), "none", None),
+        ("control: Event 17, \\ROUTER pipe: Endpoint Threats 203055 first", pipe_event(17, PIPE_RULE_NAMES[0], r"\ROUTER"), "203055", 13),
+        ("control: Event 17 by Git under a technique RuleName: exclusion 900007", pipe_event(17, PIPE_RULE_NAMES[0],
+            r"\MSYS-1888ae32e00d56aa-50276-pipe-0", r"C:\Program Files\Git\usr\bin\ssh.exe"), "900007", 1),
+    ] + [
+        ("Event 18: pipe connected, RuleName " + name.split(",")[0].split(";")[0][13:], pipe_event(18, name), str(117101 + i), 3)
+        for i, name in enumerate(PIPE_RULE_NAMES)
+    ] + [
+        ("Event 18 with no RuleName stays on Wazuh's 61646", pipe_event(18), "none", None),
+        ("Event 19: WMI filter, every one alerts", wmi_event(19, eventNamespace=r'"root\subscription"', name='"Updater"',
+            query="\"SELECT * FROM __InstanceModificationEvent WITHIN 60 WHERE TargetInstance ISA 'Win32_LocalTime'\""), "109203", 3),
+        ("Event 20: a consumer type Wazuh's 89501 doesn't name, 109204", wmi_event(20, name='"Updater"', type="Log File",
+            destination=r'"C:\ProgramData\updater.log"'), "109204", 3),
+        ("control: Event 20, script consumer: Wazuh's 89501 first", wmi_event(20, name='"Updater"', type="Script",
+            destination='"VBScript"'), "89501", 12),
+        ("control: Event 20, consumer running cmd.exe: Wazuh's 89502", wmi_event(20, name='"Updater"', type="Command Line",
+            destination=r'"C:\Windows\System32\cmd.exe /c whoami"'), "89502", 14),
+        ("Event 21: WMI binding, every one alerts", wmi_event(21, consumer=r'"\\.\root\subscription:LogFileEventConsumer.Name=\"Updater\""',
+            filter=filt), "109205", 3),
+        ("Event 22: DNS query, 121101 under Wazuh's 61650", dns_event("www.example.com"), "121101", 3),
+        ("Event 22: otx.alienvault.com, 121102", dns_event("otx.alienvault.com"), "121102", 1),
+        ("Event 22: a myorg.org name, 121103", dns_event("files.myorg.org"), "121103", 1),
+        ("control: Event 22, an Agentic AI framework's lookup: 211095 first", dns_event("crunch.straylabs.ai"), "211095", 10),
+        ("control: Event 22 by PDQ Inventory: exclusion 900210", dns_event("pdq.contoso.local",
+            r"C:\Program Files (x86)\Admin Arsenal\PDQ Inventory\PDQInventoryService.exe"), "900210", 1),
+        ("Event 23: file deleted stays on Wazuh's 61651", sysmon_event(23, processGuid=guid(1), processId="4321",
+            user=SAMPLE_ACCOUNT, image=PS, targetFilename=r"C:\Users\alice\Documents\notes.txt", hashes=HASHES,
+            isExecutable="false", archived="true"), "none", None),
+        ("Event 24: clipboard changed stays on Wazuh's 61652", sysmon_event(24, processGuid=guid(1), processId="4321",
+            image=r"C:\Windows\System32\rdpclip.exe", session="1", clientInfo="user: alice ip: 10.0.5.21 hostname: WS02",
+            hashes=HASHES, archived="true", user=SAMPLE_ACCOUNT), "none", None),
+        ("Event 25: process tampering, every one alerts", sysmon_event(25, processGuid=guid(1), processId="4321",
+            image=r"C:\Users\alice\AppData\Local\Temp\svc.exe", type="Image is replaced", user=SAMPLE_ACCOUNT), "109208", 3),
+        ("Event 6: driver loaded, 121201 under Wazuh's 61608", sysmon_event(6, imageLoaded=r"C:\Windows\System32\drivers\vmbus.sys",
+            hashes=HASHES, signed="true", signature="Microsoft Windows", signatureStatus="Valid"), "121201", 3),
+    ]
 
 
 def sysmon_eid29():
@@ -1571,6 +1657,7 @@ def phases():
         ("entra", entra()),
         ("claude_desktop", claude()),
         ("sysmon_eid29", sysmon_eid29()),
+        ("sysmon_events", sysmon_events()),
         ("misp", misp()),
         ("endpoint_process", endpoint_process()),
         ("endpoint_sysmon_more", endpoint_sysmon_more()),
@@ -1636,12 +1723,16 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml", "MISP/100620-misp.xml",
               "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",
               "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml",
-              "OpenCTI/100623-opencti.xml"]
+              "OpenCTI/100623-opencti.xml", "Windows_Sysmon/116101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT17.xml",
+              "Windows_Sysmon/117101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT18.xml",
+              "Windows_Sysmon/121101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT22.xml",
+              "Windows_Sysmon/121201-MITRE_TECHNIQUES_FROM_SYSMON_EVENT6.xml"]
 # Files tested in part: only the rules in these ranges.
 RULE_PARTS = {"Exclusion Rules/900000-exclusion_rules.xml": [(900123, 900145), (900169, 900186)],
               "Windows Powershell/100535-win_powershell_rules.xml": [(100534, 100534), (100543, 100543), (100550, 100550)],
               "Windows_Sysmon/102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml": [(102503, 102503)],
-              "Auditd/200110-auditd.xml": [(200120, 200120)]}
+              "Auditd/200110-auditd.xml": [(200120, 200120)],
+              "Sysmon New Events/109100-win_sysmon_new_events.xml": [(109203, 109208), (109212, 109212)]}
 
 
 def rule_ids():

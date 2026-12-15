@@ -281,7 +281,7 @@
 
   <!-- The TDGate tunnelling agent's pool on Cloudflare Workers. -->
   <rule id="204040" level="14">
-    <if_sid>61650, 61644</if_sid>
+    <if_sid>61650</if_sid>
     <field name="win.eventdata.queryName" type="pcre2">(?i)(^|\.)f1push-eino\.workers\.dev\.?$</field>
     <options>no_full_log</options>
     <description>$(win.eventdata.image) looked up $(win.eventdata.queryName): TDGate tunnelling agent installed after NemesIIS exploitation</description>

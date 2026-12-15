@@ -1,12 +1,15 @@
 id: sysmon-new-events
 title: Sysmon New Events
-summary: Sysmon events 6, 17-25 and 29 (drivers, pipes, WMI, DNS, file deletes, clipboard, tampering), Security log clears and pass-the-hash logons
+summary: Sysmon WMI events (19-21), process tampering (25) and executables written (29), Security log clears and pass-the-hash logons
 ranges: ["109200-109299"]
 files: ["109100-win_sysmon_new_events.xml"]
 prerequisites:
   - kind: sysmon
-    rules: ["109203-109208", "109211-109212"]
-    text: Sysmon with a configuration that logs the event types these rules name (6, 17-25 and 29; Event 29 needs Sysmon 15.0 and schema 4.90)
+    rules: ["109203-109205", "109208", "109212"]
+    text: Sysmon with a configuration that logs the event types these rules name (19-21, 25 and 29; Event 29 needs Sysmon 15.0 and schema 4.90)
   - kind: agent_query
-    rules: ["109203-109208", "109211-109212"]
+    rules: ["109203-109205", "109208", "109212"]
     text: The agent collects the Microsoft-Windows-Sysmon/Operational channel (log_format eventchannel)
+  - kind: other
+    rules: ["109203-109205", "109208"]
+    text: Wazuh 4.4 or later, whose rules for Sysmon Events 19-21 and 25 (61647-61649, 61653) these rules hang on
