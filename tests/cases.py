@@ -332,6 +332,13 @@ def windows():
         ("remote thread into notepad.exe", remote_thread(r"C:\Users\alice\AppData\Local\Temp\inj.exe", r"C:\Windows\System32\notepad.exe"), "202005", 12),
         ("control: remote thread into explorer.exe stays stock 92400", remote_thread(r"C:\Users\alice\AppData\Local\Temp\inj.exe", r"C:\Windows\explorer.exe"), "92400", 12),
         ("near miss: remote thread from csrss.exe", remote_thread(r"C:\Windows\System32\csrss.exe", r"C:\Windows\explorer.exe"), "not 20200", None),
+        # The SOCFortress Sysmon configuration's MSBuild RuleNames, byte for byte (100686-100688).
+        ("MSBuild run from AppData, SOCFortress RuleName (100686)", proc(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe", r"MSBuild.exe C:\Users\alice\AppData\Local\Temp\build.proj", ofn="MSBuild.exe", rule="technique_id=T1127.001,technique_name=MSBuild Executed from AppData"), "100686", 10),
+        ("MSBuild with an .xml project, SOCFortress RuleName (100687)", proc(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe", r"MSBuild.exe C:\Users\Public\task.xml", ofn="MSBuild.exe", rule="technique_id=T1127.001,technique_name=MSBuild Execution with .xml"), "100687", 10),
+        ("MSBuild with a .csproj project, SOCFortress RuleName (100688)", proc(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe", r"MSBuild.exe C:\Users\Public\task.csproj", ofn="MSBuild.exe", rule="technique_id=T1127.001,technique_name=MSBuild Execution with .csproj"), "100688", 10),
+        # 100100 (level 3, no condition) takes every Event 1 that its higher-level siblings under 61603 don't, so the
+        # level-3 rules hung beside it, 100575 and 101290 among them, are never tried: a T1218 RuleName ends on 100135.
+        ("control: a T1218 RuleName ends on 100100's child 100135", proc(r"C:\Windows\System32\control.exe", "control.exe", ofn="CONTROL.EXE", rule="technique_id=T1218,technique_name=Signed Binary Proxy Execution"), "100135", 3),
     ]
 
 

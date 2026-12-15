@@ -1433,7 +1433,7 @@
 	
 	<rule id="100575" level="3">
 		<if_sid>61603</if_sid>
-		<field name="win.eventdata.ruleName">^technique_id=T1218,technique_name=Signed Binary Proxy Execution" condition="is$</field>
+		<field name="win.eventdata.ruleName">^technique_id=T1218,technique_name=Signed Binary Proxy Execution$</field>
 		<description>Sysmon - Event 1: Process creation $(win.eventdata.description)</description>
 		<mitre>
 			<id>T1218</id>
@@ -2450,7 +2450,7 @@
 	
 	<rule id="100686" level="10">
 		<if_sid>61603</if_sid>
-		<field name="win.eventdata.ruleName">^technique_id=T1127.001,technique_name=MSBuild Executed from AppData"$</field>
+		<field name="win.eventdata.ruleName">^technique_id=T1127.001,technique_name=MSBuild Executed from AppData$</field>
 		<description>Sysmon - Event 1: Process creation $(win.eventdata.description)</description>
 		<mitre>
 			<id>T1127</id>
@@ -2461,7 +2461,7 @@
 	
 	<rule id="100687" level="10">
 		<if_sid>61603</if_sid>
-		<field name="win.eventdata.ruleName">^technique_id=T1127.001,technique_name=MSBuild Execution with .xml"$</field>
+		<field name="win.eventdata.ruleName">^technique_id=T1127.001,technique_name=MSBuild Execution with .xml$</field>
 		<description>Sysmon - Event 1: Process creation $(win.eventdata.description)</description>
 		<mitre>
 			<id>T1127</id>
@@ -2472,7 +2472,7 @@
 	
 	<rule id="100688" level="10">
 		<if_sid>61603</if_sid>
-		<field name="win.eventdata.ruleName">^technique_id=T1127.001,technique_name=MSBuild Execution with .csproj"$</field>
+		<field name="win.eventdata.ruleName">^technique_id=T1127.001,technique_name=MSBuild Execution with .csproj$</field>
 		<description>Sysmon - Event 1: Process creation $(win.eventdata.description)</description>
 		<mitre>
 			<id>T1127</id>
