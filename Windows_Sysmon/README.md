@@ -11,7 +11,21 @@ _We highly recommend Sysmon for your Wazuh deployment as it provides robust amou
 
 
 ## [Sysmon Install Script](https://github.com/socfortress/Wazuh-Rules/blob/main/Windows_Sysmon/sysmon_install.ps1)
-## [Sysmon Config Used](https://github.com/SwiftOnSecurity/sysmon-config)
+## Sysmon Config Used
+
+The technique rules (`*-MITRE_TECHNIQUES_FROM_SYSMON_EVENT*.xml`) are written for the SOCFortress Sysmon
+configuration, which a licensed CoPilot syncs from SOCFortress as its default Sysmon config. They match the RuleName
+that the configuration's filter gives an event, exactly:
+`technique_id=T1546.008,technique_name=Accessibility Features`. Some of them, such as Event 29's below, match
+RuleNames of its own.
+
+`sysmon_install.ps1` installs Sysmon64 with [sysmon-modular](https://github.com/olafhartong/sysmon-modular)'s balanced
+configuration instead, `sysmonconfig.xml` from its
+[latest release](https://github.com/olafhartong/sysmon-modular/releases/latest). sysmon-modular names its filters the
+same way, but with mostly other names: fewer than 1 in 10 of the RuleNames these rules match are sysmon-modular's, so
+with it most technique rules never fire. SwiftOnSecurity's sysmon-config names its filters with older IDs, such as
+`T1089,Tamper-Defender`, so with it none do. The rules that read the event itself, such as 102503 and 202000-202005
+below, work with any configuration that logs their events.
 
 ## Uncommon destination ports (102503)
 
