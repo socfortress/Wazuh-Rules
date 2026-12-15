@@ -51,7 +51,7 @@
     <description>Windows Security log was cleared.</description>
     <mitre>
       <id>T1070</id>
-      <id>T1107</id>
+      <id>T1070.004</id>
     </mitre>
     <group>logs_cleared,pci_dss_10.6.1,gpg13_10.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
   </rule>

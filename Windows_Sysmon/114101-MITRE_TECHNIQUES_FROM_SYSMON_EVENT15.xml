@@ -5,7 +5,7 @@
   <field name="win.eventdata.RuleName">^technique_id=T1089,technique_name=Drive-by Compromise$</field>
   <description>Sysmon - Event 15: FileCreateStreamHash by $(win.eventdata.image)</description>
   <mitre>
-  <id>T1089</id>
+  <id>T1562.001</id>
   </mitre>
   <options>no_full_log</options>
   <group>sysmon_event_15,</group>

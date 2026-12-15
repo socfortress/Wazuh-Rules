@@ -104,7 +104,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1073,technique_name=DLL Side-Loading$</field>
 <description>Sysmon - Event 10: ProcessAccess by $(win.eventdata.sourceimage)</description>
 <mitre>
-<id>T1073</id>
+<id>T1574.002</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event_10,</group>

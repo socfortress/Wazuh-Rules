@@ -13,6 +13,9 @@ in "xml" into etc/rules, flattened, then moves its decoder files to etc/decoders
   that Wazuh would drop (no ':') or read as another key (spaces around the key, quotes), or a key twice;
 - a pack.yml has an unknown, missing or misshapen key;
 - a rule ID is defined twice (Wazuh 4.5 and later keep the first one loaded and drop the other: warning 7612);
+- a rule names a MITRE technique that analysisd doesn't load from Wazuh's MITRE database (revoked, deprecated, or
+  newer than the database; MITRE_LIST lists the ones it loads): it logs a warning for every alert of the rule and
+  leaves the technique out of the alert;
 - a rule's ID is outside its pack's ranges, or two packs' ranges overlap;
 - an overwrite="yes" rule replaces a rule of this repository rather than a stock one, or two replace the same;
 - a prerequisite or review date names a rule or group the pack doesn't have.
@@ -67,6 +70,10 @@ LIST_IN_ETC = re.compile(r"etc/lists/([A-Za-z0-9][A-Za-z0-9._-]*)")
 DECODER_TAG = re.compile(r"<decoder\b")
 GROUP_NAME = re.compile(r"<group\s+name\s*=\s*(?:\"([^\"]*)\"|'([^']*)')\s*>")
 GROUP_ELEMENT = re.compile(r"<group>([^<]*)</group>")
+MITRE_BLOCK = re.compile(r"<mitre>(.*?)</mitre>", re.S)
+MITRE_ID = re.compile(r"<id>([^<]*)</id>")
+# The technique IDs analysisd loads from the MITRE database of the tested Wazuh (not revoked, not deprecated)
+MITRE_LIST = "Agentic AI Attacks/tools/wazuh_mitre_techniques.txt"
 
 
 class Loader(yaml.SafeLoader):
@@ -195,6 +202,21 @@ def read_xml(path, errors):
         return ""
 
 
+_TECHNIQUES = {}
+
+
+def known_techniques(errors):
+    """MITRE_LIST's technique IDs, read once; None (and an error) when it can't be read."""
+    if "ids" not in _TECHNIQUES:
+        try:
+            lines = (REPO / MITRE_LIST).read_text(encoding="utf-8").splitlines()
+            _TECHNIQUES["ids"] = {ln.strip() for ln in lines if ln.strip() and not ln.startswith("#")}
+        except (OSError, UnicodeDecodeError) as e:
+            errors.append("%s: can't be read (%s), so MITRE IDs aren't checked" % (MITRE_LIST, e))
+            _TECHNIQUES["ids"] = None
+    return _TECHNIQUES["ids"]
+
+
 def check_rule_file(pack, name, errors):
     rel = "%s/%s" % (pack.folder, name)
     text = read_xml(REPO / rel, errors)
@@ -219,10 +241,19 @@ def check_rule_file(pack, name, errors):
     names = [a or b for a, b in GROUP_NAME.findall(text)] + GROUP_ELEMENT.findall(text)
     for value in names:
         pack.groups.update(g.strip() for g in value.split(",") if g.strip())
+    techniques = known_techniques(errors)
     for tag, body in RULE_BLOCK.findall(text):
         rid = attr(tag, "id")
         if rid and rid.isdigit():
             pack.list_reads += [(int(rid), path, name) for path in LIST_ELEMENT.findall(body)]
+        if techniques is None:
+            continue
+        for block in MITRE_BLOCK.findall(body):
+            for tid in MITRE_ID.findall(block):
+                if tid.strip() not in techniques:
+                    errors.append("%s: rule %s: MITRE ID %r isn't one analysisd loads from Wazuh's MITRE database (see "
+                                  "%s): it logs a warning for every alert of the rule and leaves the ID out"
+                                  % (rel, rid, tid.strip(), MITRE_LIST))
 
 
 def check_decoder_file(pack, name, errors):

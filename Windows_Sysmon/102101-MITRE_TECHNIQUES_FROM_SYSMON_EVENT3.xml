@@ -259,7 +259,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1096,technique_name=NTFS File Attributes$</field>
 <description>Sysmon - Event 3: Network connection by $(win.eventdata.image)</description>
 <mitre>
-<id>T1096</id>
+<id>T1564.004</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event3,</group>
@@ -391,7 +391,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1089,technique_name=Disabling Security Tools$</field>
 <description>Sysmon - Event 3: Network connection by $(win.eventdata.image)</description>
 <mitre>
-<id>T1089</id>
+<id>T1562.001</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event3,</group>
@@ -401,9 +401,6 @@
 <if_sid>61605</if_sid>
 <field name="win.eventdata.RuleName">^technique_id=T1043,technique_name=Commonly Used Port$</field>
 <description>Sysmon - Event 3: Network connection by $(win.eventdata.image)</description>
-<mitre>
-<id>T1043</id>
-</mitre>
 <options>no_full_log</options>
 <group>sysmon_event3,</group>
 </rule>

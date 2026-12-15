@@ -77,7 +77,7 @@
     <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?!.*\.au3(\\*"|\s|$)).*\.(exe|pif|com|scr)(\\*")?(\s+/[a-z0-9]{1,32})*\s+(\\*")?([a-z]:)?\\+(users\\+public|programdata|users\\+[^\\"]{1,64}\\+appdata\\+(local|roaming))\\+[^\\"]{1,64}\\+</field>
     <options>no_full_log</options>
     <description>AutoIt interpreter in a user folder runs a script from a user folder: $(win.eventdata.image)</description>
-    <mitre><id>T1059.010</id><id>T1036</id></mitre>
+    <mitre><id>T1059</id><id>T1036</id></mitre>
   </rule>
 
   <rule id="203003" level="13">
@@ -1227,7 +1227,7 @@
     <field name="win.eventdata.image" type="pcre2">(?i)\\+(AppData\\+Roaming|AppData\\+Local\\+Temp|Users\\+Public|Downloads)\\+|^[a-z]:\\+ProgramData\\+</field>
     <options>no_full_log</options>
     <description>Renamed AutoIt interpreter running from a user folder: $(win.eventdata.image)</description>
-    <mitre><id>T1059.010</id><id>T1036.003</id></mitre>
+    <mitre><id>T1059</id><id>T1036.003</id></mitre>
   </rule>
 
   <!-- ===== Approximations that need the analyst's check. The detections behind them depend on
@@ -1676,7 +1676,7 @@
     <field name="win.eventdata.commandLine" type="pcre2">(?i)SyncAppvPublishingServer(\.vbs|\.exe)?.*(n;|;.+)</field>
     <options>no_full_log</options>
     <description>SyncAppvPublishingServer used to run PowerShell: proxy execution</description>
-    <mitre><id>T1216.002</id></mitre>
+    <mitre><id>T1216</id></mitre>
   </rule>
   <rule id="203247" level="13">
     <if_sid>61603, 92025, 92028, 92042, 92069</if_sid>

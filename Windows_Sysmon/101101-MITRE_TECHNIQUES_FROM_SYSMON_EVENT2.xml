@@ -5,7 +5,7 @@
   <field name="win.eventdata.RuleName">^technique_id=T1099,technique_name=Timestomp$</field>
   <description>Sysmon - Event 2: A process changed a file creation time by $(win.eventdata.image)</description>
   <mitre>
-  <id>T1099</id>
+  <id>T1070.006</id>
   </mitre>
   <options>no_full_log</options>
   <group>sysmon_event2,</group>

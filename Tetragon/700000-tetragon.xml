@@ -2696,7 +2696,7 @@
   <field name="process_exec.process.arguments" type="pcre2">(?i)\bauditctl\s+-D\b</field>
   <description>Auditd rules deleted using auditctl -D (T1562.012)</description>
   <mitre>
-    <id>T1562.012</id>
+    <id>T1562</id>
   </mitre>
 </rule>
 
@@ -2707,7 +2707,7 @@
   <field name="process_exec.process.arguments" type="pcre2">(?i)\bauditctl\s+-e\s+0\b</field>
   <description>Audit system disabled using auditctl -e 0 (T1562.012)</description>
   <mitre>
-    <id>T1562.012</id>
+    <id>T1562</id>
   </mitre>
 </rule>
 
