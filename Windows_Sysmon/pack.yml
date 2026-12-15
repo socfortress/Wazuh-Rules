@@ -70,7 +70,7 @@ prerequisites:
       - 111147-112140
       - "112142"
       - 112158-117106
-    text: "A Sysmon configuration naming its filters technique_id=<ID>,technique_name=<name> (sysmon-modular style): these rules match the event's RuleName exactly"
+    text: "The SOCFortress Sysmon configuration, which a licensed CoPilot syncs as its default: these rules match the event's RuleName (technique_id=<ID>,technique_name=<name>) exactly. sysmon-modular uses the same form with mostly other names, so few of these rules fire with it"
   - kind: sysmon
     rules: ["202000-202005"]
     text: A Sysmon configuration that logs Events 1, 8, 10 (LSASS as a target) and 11; these rules read the events' own fields, not their RuleName

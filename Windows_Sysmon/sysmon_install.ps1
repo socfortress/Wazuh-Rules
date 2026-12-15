@@ -2,7 +2,8 @@ $sysinternals_repo = 'download.sysinternals.com'
 $sysinternals_downloadlink = 'https://download.sysinternals.com/files/SysinternalsSuite.zip'
 $sysinternals_folder = 'C:\Program Files\sysinternals'
 $sysinternals_zip = 'SysinternalsSuite.zip'
-$sysmonconfig_downloadlink = 'https://raw.githubusercontent.com/olafhartong/sysmon-modular/master/sysmonconfig.xml'
+# sysmon-modular publishes its configurations as release assets: master no longer holds sysmonconfig.xml.
+$sysmonconfig_downloadlink = 'https://github.com/olafhartong/sysmon-modular/releases/latest/download/sysmonconfig.xml'
 $sysmonconfig_file = 'sysmonconfig-export.xml'
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
