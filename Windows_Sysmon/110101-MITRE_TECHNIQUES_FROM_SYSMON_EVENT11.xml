@@ -16,7 +16,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1064,technique_name=Scripting$</field>
 <description>Sysmon - Event 11: FileCreate by $(win.eventdata.image)</description>
 <mitre>
-<id>T1064</id>
+<id>T1059</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event_11,</group>
@@ -82,7 +82,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1044,technique_name=File System Permissions Weakness$</field>
 <description>Sysmon - Event 11: FileCreate by $(win.eventdata.image)</description>
 <mitre>
-<id>T1044</id>
+<id>T1574.010</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event_11,</group>

@@ -137,7 +137,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1015,technique_name=Accessibility Features$</field>
 <description>Sysmon - Event 12: RegistryEvent (Object create and delete) by $(win.eventdata.image)</description>
 <mitre>
-<id>T1015</id>
+<id>T1546.008</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event_12,</group>
@@ -302,7 +302,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1089,technique_name=Disabling Security Tools$</field>
 <description>Sysmon - Event 12: RegistryEvent (Object create and delete) by $(win.eventdata.image)</description>
 <mitre>
-<id>T1089</id>
+<id>T1562.001</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event_12,</group>
@@ -412,7 +412,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1130,technique_name=Install Root Certificate$</field>
 <description>Sysmon - Event 12: RegistryEvent (Object create and delete) by $(win.eventdata.image)</description>
 <mitre>
-<id>T1130</id>
+<id>T1553.004</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event_12,</group>

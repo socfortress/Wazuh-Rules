@@ -31,9 +31,6 @@
         <field name="system.eventID">^3$</field>
         <description>Sysmon - Event 3: Network connection by $(eventdata.image)</description>
         <group>sysmon_event3</group>
-        <mitre>
-         <id>T1043</id>
-        </mitre>
         <options>no_full_log</options>
     </rule>
 <!--EventID = 5-->
@@ -64,9 +61,6 @@
         <field name="system.eventID">^11$</field>
         <description>Sysmon - Event 11: FileCreate by $(eventdata.image)</description>
 	      <group>sysmon_event_11</group>
-        <mitre>
-         <id>T1044</id>
-        </mitre>
         <options>no_full_log</options>
     </rule>
 <!--EventID = 16-->
@@ -87,7 +81,7 @@
         <description>Sysmon - Event 23: FileDelete (A file delete was detected) by $(eventdata.image)</description>
         <group>sysmon_event_23</group>
         <mitre>
-         <id>T1107</id>
+         <id>T1070.004</id>
          <id>T1485</id>
         </mitre>
         <options>no_full_log</options>
@@ -100,7 +94,7 @@
         <description>Sysmon - Event 3: Network connection by $(eventdata.image)</description>
         <group>sysmon_event3</group>
         <mitre>
-         <id>T1107</id>
+         <id>T1070.004</id>
          <id>T1485</id>
         </mitre>
         <options>no_full_log</options>
@@ -112,7 +106,7 @@
         <description>Sysmon - Event 11: FileCreate by $(eventdata.image)</description>
         <group>sysmon_event_11</group>
         <mitre>
-         <id>T1107</id>
+         <id>T1070.004</id>
          <id>T1485</id>
         </mitre>
         <options>no_full_log</options>
@@ -124,7 +118,7 @@
         <description>Sysmon - Event 23: FileDelete (A file delete was detected) by $(eventdata.image)</description>
         <group>sysmon_event_23</group>
         <mitre>
-         <id>T1107</id>
+         <id>T1070.004</id>
          <id>T1485</id>
         </mitre>
         <options>no_full_log</options>

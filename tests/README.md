@@ -119,7 +119,9 @@ pack folder), when two files share a name, when a rule ID is used twice or falls
 packs' ranges overlap, and when a prerequisite names a rule the pack doesn't have. It also fails when a rule reads a CDB
 list that its folder doesn't ship, that `install_lists` doesn't install or that no `cdb_list` prerequisite names, when
 `install_lists` installs a list no rule reads, and when a list has a line Wazuh would drop or read as another key (no
-`:`, spaces around the key, a `"`) or a key twice. With `--stock` it also fails when a range holds one of Wazuh's own
+`:`, spaces around the key, a `"`) or a key twice, and when a rule's `<mitre>` names a technique ID that
+`Agentic AI Attacks/tools/wazuh_mitre_techniques.txt` doesn't list (one analysisd doesn't load from Wazuh's MITRE
+database, so it warns on every alert of the rule). With `--stock` it also fails when a range holds one of Wazuh's own
 rule IDs. CI (`.github/workflows/ci.yml`) runs it and `run_tests.sh` on every pull
 request and every push to `main`.
 

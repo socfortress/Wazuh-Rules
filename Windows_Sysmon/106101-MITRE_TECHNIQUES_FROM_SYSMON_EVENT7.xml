@@ -16,7 +16,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T0137.005,technique_name=Boot or Logon Initialization Scripts - Startup Items$</field>
 <description>Sysmon - Event 7: Image loaded by $(win.eventdata.image)</description>
 <mitre>
-<id>T0137</id>
+<id>T1037.005</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event7,</group>
@@ -60,7 +60,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1064,technique_name=Windows Scripting Host Component$</field>
 <description>Sysmon - Event 7: Image loaded by $(win.eventdata.image)</description>
 <mitre>
-<id>T1064</id>
+<id>T1059</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event7,</group>
@@ -71,7 +71,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1170,technique_name=MSHTA with AMSI Bypass$</field>
 <description>Sysmon - Event 7: Image loaded by $(win.eventdata.image)</description>
 <mitre>
-<id>T1170</id>
+<id>T1218.005</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event7,</group>
@@ -93,7 +93,8 @@
 <field name="win.eventdata.RuleName">^technique_id=T1175,technique_name=Component Object Model and Distributed COM$</field>
 <description>Sysmon - Event 7: Image loaded by $(win.eventdata.image)</description>
 <mitre>
-<id>T1175</id>
+<id>T1559.001</id>
+<id>T1021.003</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event7,</group>
@@ -181,7 +182,7 @@
 <field name="win.eventdata.RuleName">^technique_id=T1073,technique_name=DLL Side-Loading$</field>
 <description>Sysmon - Event 7: Image loaded by $(win.eventdata.image)</description>
 <mitre>
-<id>T1073</id>
+<id>T1574.002</id>
 </mitre>
 <options>no_full_log</options>
 <group>sysmon_event7,</group>

@@ -241,6 +241,11 @@ A new rule takes an unused ID inside its pack's ranges. A new pack takes a range
 rule IDs (`python3 -I tests/check_packs.py --ranges` lists every pack's ranges). A new decoder file also goes in the decoder lists
 of `wazuh_socfortress_rules.sh` and `tests/run_tests.sh`.
 
+A rule's `<mitre>` IDs must be techniques that Wazuh loads from its MITRE database, listed in
+`Agentic AI Attacks/tools/wazuh_mitre_techniques.txt`. For any other ID (a revoked or deprecated technique, or one newer
+than Wazuh's database), analysisd logs a warning on every alert of the rule and leaves the ID out of the alert. Use the
+technique that replaced a revoked one, or the parent of one that is too new.
+
 A rule that reads a CDB list names it as `etc/lists/NAME`. The list file goes in the pack's folder and in the `lists` of
 `install_lists` in `wazuh_socfortress_rules.sh` (which `tests/run_tests.sh` uses too), and a `cdb_list` prerequisite
 names the rule with the snippet `<list>etc/lists/NAME</list>`. A list holds one `key:value` per line (the value may be
