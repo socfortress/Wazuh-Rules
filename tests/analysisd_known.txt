@@ -1,7 +1,7 @@
 # What wazuh-analysisd -t prints today about the ruleset tests/run_tests.sh installs, on its default image
-# (wazuh/wazuh-manager:4.14.7), with the timestamps taken off. run_tests.sh fails on a message that isn't
-# listed here, and on a listed one it no longer prints: a change can't add a load problem unseen, and the
-# change that fixes one takes its lines out. Each line is a rule (or a parent) that Wazuh ignores.
+# (wazuh/wazuh-manager:4.14.11, which prints what 4.14.7 did), with the timestamps taken off. run_tests.sh fails on
+# a message that isn't listed here, and on a listed one it no longer prints: a change can't add a load problem
+# unseen, and the change that fixes one takes its lines out. Each line is a rule (or a parent) that Wazuh ignores.
 
 # Stock rules 99901-99920 (0999-malicious-ioc-rules.xml): the SOCFortress <ruleset> block in run_tests.sh doesn't
 # load Wazuh's malicious-ioc lists.

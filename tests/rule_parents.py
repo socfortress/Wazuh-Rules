@@ -14,7 +14,7 @@ regenerated. The ruleset read is the stock one in --stock, minus the files the S
 every rule file of this repository, in the manager's load order. A parent has to load before the rule; one that
 loads after it is reported. Run it again after a Wazuh upgrade or a change to a rule that shares a parent:
 
-    docker create --name stock wazuh/wazuh-manager:4.14.7
+    docker create --name stock wazuh/wazuh-manager:4.14.11
     docker cp stock:/var/ossec/ruleset/rules /tmp/stock-rules && docker rm stock
     python3 -I tests/rule_parents.py --stock /tmp/stock-rules --write "Endpoint Threats/203000-endpoint_threats_windows.xml"
 

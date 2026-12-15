@@ -316,7 +316,7 @@ that fire only after earlier events (frequency rules, and rules whose parents al
 Every CoPilot refuses a release past its limits, so `tools/release.py build` (run on every pull request) refuses it
 first: a pack's title, folder, a file name, a parent group or a sample's name or location at most 255 characters, a
 summary or a prerequisite's text 4096, a snippet or a sample's event 65536, no list longer than 10000, ranges as
-`100000` or `100000-100999`, and Wazuh versions as `4.14.7`. They are `LIMITS` in `tools/release.py` and CoPilot's
+`100000` or `100000-100999`, and Wazuh versions as `4.14.11`. They are `LIMITS` in `tools/release.py` and CoPilot's
 `backend/app/wazuh_rule_packs/schema/manifest.py`: change both together.
 
 ### Checking a release

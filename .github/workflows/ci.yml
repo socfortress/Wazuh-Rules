@@ -33,7 +33,7 @@ jobs:
         run: python -I -B -m unittest discover -s tests -p test_declare_cdb_lists.py -v
 
   rules:
-    name: Rules on Wazuh 4.14.7
+    name: Rules on Wazuh 4.14.11
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -49,7 +49,7 @@ jobs:
         run: bash tests/run_tests.sh
       - name: Check the packs' ranges against Wazuh's own rules
         run: |
-          docker create --name stock wazuh/wazuh-manager:4.14.7 >/dev/null
+          docker create --name stock wazuh/wazuh-manager:4.14.11 >/dev/null
           docker cp stock:/var/ossec/ruleset/rules "$RUNNER_TEMP/stock-rules"
           docker rm stock >/dev/null
           python -I tests/check_packs.py --stock "$RUNNER_TEMP/stock-rules"
