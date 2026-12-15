@@ -6,7 +6,7 @@ files: ["200110-auditd.xml"]
 decoders: ["auditd_decoders.xml"]
 prerequisites:
   - kind: other
-    text: auditd on each Linux endpoint, loaded with audit rules such as this folder's auditd.conf, whose watches and keys (e.g. susp_activity) produce the records these rules read
+    text: auditd on each Linux endpoint, loaded with audit rules such as this folder's auditd.rules, whose watches and keys (e.g. susp_activity) produce the records these rules read
   - kind: agent_localfile
     text: /var/log/audit/audit.log collected by the agent with log_format syslog, so each record (SYSCALL, EXECVE, PATH) arrives on its own
   - kind: ossec_ruleset
