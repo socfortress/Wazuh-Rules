@@ -134,7 +134,7 @@ Wazuh-Manager Version 4.x Required.
 
 _You can either manually download the .xml rule files onto your Wazuh Manager or make use of our wazuh_socfortress_rules.sh script_
 
-> :warning: **Check your rule IDs first.** A custom rule that uses the same ID as one of ours doesn't stop the manager on Wazuh 4.5 and later: Wazuh logs warning 7612 ("Only the first occurrence will be considered") and drops whichever of the two rules loads second (Wazuh's own rules load first, then the files in `etc/rules` in name order). One of the two rules stops detecting, and nothing else shows it. Older versions (4.2, for one) refuse to start instead. Each folder's `pack.yml` lists the rule ID ranges its rules use. The script also replaces any file in `etc/rules` with the same name as one of ours, so back up `/var/ossec/etc/rules` before you run it.
+> :warning: **Check your rule IDs first.** A custom rule that uses the same ID as one of ours doesn't stop the manager on Wazuh 4.5 and later: Wazuh logs warning 7612 ("Only the first occurrence will be considered") and drops whichever of the two rules loads second (Wazuh's own rules load first, then the files in `etc/rules` in name order). One of the two rules stops detecting, and nothing else shows it. Older versions (4.2, for one) refuse to start instead. Each folder's `pack.yml` lists the rule ID ranges its rules use. The script also replaces any file in `etc/rules` or `etc/decoders` with the same name as one of ours, so back up `/var/ossec/etc/rules` and `/var/ossec/etc/decoders` before you run it.
 
 
 1. Become Root User
@@ -142,6 +142,12 @@ _You can either manually download the .xml rule files onto your Wazuh Manager or
    ```sh
    curl -so ~/wazuh_socfortress_rules.sh https://raw.githubusercontent.com/socfortress/Wazuh-Rules/main/wazuh_socfortress_rules.sh && bash ~/wazuh_socfortress_rules.sh
    ```
+
+The script backs up `/var/ossec/etc/rules` and `/var/ossec/etc/decoders` into a new `/tmp/wazuh_rules_backup.XXXXXX`
+directory, which it keeps, then installs the rule and decoder files, checks them with `wazuh-analysisd -t` and restarts
+the manager. After 20 seconds, `wazuh-analysisd` and every daemon that ran before must be running. If the check, the
+restart or this health check fails, the script puts back the backup and `ossec.conf`, restarts the manager again if it
+had restarted it, and exits 1. `-y` skips the prompt, and `-d` prints each command as it runs.
 
 ![Alt Text](https://github.com/socfortress/Wazuh-Rules/blob/main/images/run%20install.gif)
 
@@ -157,8 +163,8 @@ Three rules read a CDB list, and Wazuh ignores a rule whose list isn't loaded (w
 
 The script copies each list into `/var/ossec/etc/lists` and names it in the `<ruleset>` of
 `/var/ossec/etc/ossec.conf`. A list your manager already has is kept, since lists are where a manager says what is
-normal on its network: the script says so when yours differs from ours. If the manager then fails to restart, the
-script copies your rule files and `ossec.conf` back from its backups.
+normal on its network: the script says so when yours differs from ours. If the install then fails, the script puts
+`ossec.conf` back with your rules and decoders, and a list it added stays in `etc/lists`, unused.
 
 To install a list by hand, `common-ports` for one:
 
