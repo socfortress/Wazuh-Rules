@@ -80,6 +80,9 @@ prerequisites:
   - kind: other
     rules: ["128101-128114"]
     text: The Sysmon New Events pack, whose rule 109212 (every Sysmon Event 29) these rules hang on
+  - kind: other
+    rules: ["116101-117106", "121101-121103"]
+    text: Wazuh 4.4 or later, whose rules for Sysmon Events 17, 18 and 22 (61645, 61646, 61650) these rules hang on
   - kind: cdb_list
     rules: ["102503"]
     text: Windows_Sysmon/common-ports from socfortress/Wazuh-Rules (destination ports that don't alert), copied to /var/ossec/etc/lists on the manager (owner wazuh) and named in the <ruleset> of ossec.conf. wazuh_socfortress_rules.sh does both

@@ -478,7 +478,7 @@
 
   <!-- bitsadmin's command line is not in a DNS event; the program and the domain are. -->
   <rule id="203050" level="13">
-    <if_sid>61650, 61644</if_sid>
+    <if_sid>61650</if_sid>
     <field name="win.eventdata.image" type="pcre2">(?i)\\bitsadmin\.exe$</field>
     <field name="win.eventdata.queryName" type="pcre2">(?i)(githubusercontent\.com|anonfiles\.com|cdn\.discordapp\.com|ddns\.net|dl\.dropboxusercontent\.com|ghostbin\.co|glitch\.me|gofile\.io|hastebin\.com|mediafire\.com|mega\.nz|onrender\.com|pages\.dev|paste\.ee|pastebin\.com|pastebin\.pl|pastetext\.net|privatlab\.com|privatlab\.net|send\.exploit\.in|sendspace\.com|storjshare\.io|supabase\.co|temp\.sh|transfer\.sh|trycloudflare\.com|ufile\.io|oshi\.at|w3spaces\.com|workers\.dev|ydns\.eu|tempfile\.me|volafile\.org|keep\.sh|crop\.sh|sendit\.sh|uguu\.se|file\.io|securesha\.re|ngrok-free\.dev|ngrok-free\.app)\.?$</field>
     <options>no_full_log</options>
@@ -487,7 +487,7 @@
   </rule>
 
   <rule id="203051" level="13">
-    <if_sid>61650, 61644</if_sid>
+    <if_sid>61650</if_sid>
     <field name="win.eventdata.queryName" type="pcre2">(?i)(^|\.)(pool\.supportxmr\.com|mine\.c3pool\.com|xmr-(eu1|eu2|us-east1|us-west1|asia1|jp1|au1)\.nanopool\.org|xmr\.2miners\.com|xmr\.hashcity\.org|xmrpool\.eu|pool\.hashvault\.pro|moneroocean\.stream)\.?$</field>
     <options>no_full_log</options>
     <description>$(win.eventdata.image) looks up Monero mining pool $(win.eventdata.queryName): cryptominer</description>
@@ -1192,7 +1192,7 @@
   </rule>
   <!-- A DNS event has no URL path; the domain alone is matched. -->
   <rule id="203186" level="13">
-    <if_sid>61650, 61644</if_sid>
+    <if_sid>61650</if_sid>
     <field name="win.eventdata.queryName" type="pcre2">(?i)calendaromatic</field>
     <options>no_full_log</options>
     <description>Calendaromatic malware contacting its server: $(win.eventdata.queryName)</description>

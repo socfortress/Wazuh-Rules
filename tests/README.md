@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, Sysmon Event 29, Event 7 exclusions, PowerShell 100550, CDB lists)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -14,6 +14,11 @@ manager.
 | `Microsoft Entra ID/202600-entra_id_risk.xml` | 202600-202604 |
 | `Claude Desktop/202700-claude_desktop.xml` | 202700-202717 |
 | `Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml` | 128101-128114 (and their parent, 109212) |
+| `Sysmon New Events/109100-win_sysmon_new_events.xml` | 109203-109205, 109208 |
+| `Windows_Sysmon/116101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT17.xml` | 116101-116106 |
+| `Windows_Sysmon/117101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT18.xml` | 117101-117106 |
+| `Windows_Sysmon/121101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT22.xml` | 121101-121103 |
+| `Windows_Sysmon/121201-MITRE_TECHNIQUES_FROM_SYSMON_EVENT6.xml` | 121201 |
 | `MISP/100620-misp.xml` | 100620-100622 |
 | `Endpoint Threats/203000-endpoint_threats_windows.xml` | 203000-203255 |
 | `Endpoint Threats/203300-endpoint_threats_linux.xml` | 203300-203308 |
@@ -43,10 +48,15 @@ the aws-s3, gcp-pubsub, github, office365 and ms-graph modules send.
 Every rule above level 0 has at least one case that must end on it, at its level (`cases.py` refuses to
 run otherwise). Level-0 rules leave nothing in `archives.json` to check, so their cases expect no alert.
 Near misses must not end on the rule. Controls must stay on the rule they ended on before: stock rules
-(60602, 80253, 91311, 91700, 92400, 99836), SOCFortress rules (100622, 100625, 109210) and the Agentic AI Attacks
-AWS rule 210100.
+(60602, 80253, 89501, 89502, 91311, 91700, 92400, 99836), SOCFortress rules (100622, 100625, 109210, 200620, 900007,
+900210) and the Agentic AI Attacks rules 210100 (AWS) and 211095 (a DNS query).
 The `sysmon_eid29` phase also checks that an Event 29 whose RuleName these rules don't know stays on the parent
 109212 at level 3.
+The `sysmon_events` phase sends Sysmon Events 6 and 16-25. Wazuh 4.4 and later have a level-0 rule for each
+(61608, 61644-61653), and analysisd tries those before any rule hung beside them on 61600, so the SOCFortress rules
+for these events hang on Wazuh's. Events 19, 20, 21 and 25 always alert (Wazuh's own 89501 and 89502 take a script
+or command line consumer first), Events 17 and 18 only under a RuleName the MITRE rules know, and Events 23 and 24
+never. The controls check that the Git and PDQ Inventory exclusions still apply under the pipe and DNS rules.
 The `misp` phase sends the events `MISP/custom-misp.py` writes to analysisd's queue, from an agent's alert and from
 the manager's own, with and without the `integration` field that older copies of the script leave out.
 The `aws_denied_sweep` and `aws_dryrun_burst` phases check that the Agentic AI burst rules 210111 and 210110 still
