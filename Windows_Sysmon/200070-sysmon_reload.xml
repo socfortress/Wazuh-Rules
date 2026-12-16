@@ -1,7 +1,11 @@
+<!-- The JSON lines sysmon_config_reload.ps1 writes to the agent's active-responses.log, one per step of a Sysmon
+     config reload. Error and warning lines move on to 200640 and 200641 (sysmon_sensor_health_rules.xml).
+     Active_Response's 600002 matches the same lines at the same level: this file loads first, so 200070 takes them
+     wherever both are installed. -->
 <group name="windows,sysmon,">
  <rule id="200070" level="3">
     <field name="group">^SysmonConfigReload</field>
-    <description>Sysmon Rules Reloaded</description>
+    <description>Sysmon config reload, step '$(step)': $(details)</description>
     <options>no_full_log</options>
   </rule>
 </group>

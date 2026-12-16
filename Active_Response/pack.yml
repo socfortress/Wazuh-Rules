@@ -12,4 +12,4 @@ prerequisites:
     text: "CoPilot Action runs that write JSON with \"copilot_action\": true to a log the agent collects"
   - kind: other
     rules: ["600002"]
-    text: "CoPilot's Sysmon config reload, which writes JSON with \"group\": \"SysmonConfigReload\" to the agent's active-responses.log"
+    text: "CoPilot's Sysmon config reload, which writes JSON with \"group\": \"SysmonConfigReload\" to the agent's active-responses.log. Where the Windows Sysmon pack is installed, its rule 200070 takes these lines instead"

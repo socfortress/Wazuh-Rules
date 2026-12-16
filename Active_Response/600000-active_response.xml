@@ -13,11 +13,14 @@
     <options>no_full_log</options>
   </rule>
 </group>
+<!-- The lines Windows_Sysmon's 200070 takes, one per step of a Sysmon config reload, at the same level. 200070 loads
+     first, so 600002 takes them only on a manager without the Windows Sysmon pack. Both stay: 200640 and 200641
+     (sysmon_sensor_health_rules.xml, which CoPilot's Sysmon health also installs) hang on either. -->
 <group name="sysmon_config,">
  <rule id="600002" level="3">
     <decoded_as>json</decoded_as>
     <field name="group">^SysmonConfigReload$</field>
-    <description>Sysmon config $(step).</description>
+    <description>Sysmon config reload, step '$(step)': $(details)</description>
     <group>socfortress,</group>
     <options>no_full_log</options>
   </rule>

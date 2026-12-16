@@ -22,7 +22,9 @@ args = parser.parse_args()
 # Send event to Wazuh manager
 def send_event(msg):
     logging.debug('Sending {} to {} socket.'.format(msg, socketAddr))
-    string = '1:office_defender:{}'.format(msg)
+    # Rule 109000 (109000-microsoft_defender.xml) reads the location microsoft_defender, and its children the
+    # event's microsoft_defender object and query.
+    string = '1:microsoft_defender:{}'.format(msg)
     sock = socket(AF_UNIX, SOCK_DGRAM)
     sock.connect(socketAddr)
     sock.send(string.encode())
@@ -66,13 +68,13 @@ req = urllib.request.Request(url, headers=headers)
 response = urllib.request.urlopen(req)
 jsonResponse = json.loads(response.read())
 for alert in jsonResponse["value"]:
-        office_defender_event = {}
-        office_defender_event['office_defender'] = alert
-        office_defender_event['query'] = 'machines'
-        send_event(json.dumps(office_defender_event))
+        microsoft_defender_event = {}
+        microsoft_defender_event['microsoft_defender'] = alert
+        microsoft_defender_event['query'] = 'machines'
+        send_event(json.dumps(microsoft_defender_event))
 
 ## Get Domain Alerts ##############################################################
-url = "https://api.securitycenter.microsoft.us/api/domains/*yourdomain*/alerts"
+url = "https://api.securitycenter.microsoft.com/api/domains/*yourdomain*/alerts"
 headers = {
     'Content-Type' : 'application/json',
     'Accept' : 'application/json',
@@ -84,13 +86,13 @@ req = urllib.request.Request(url, headers=headers)
 response = urllib.request.urlopen(req)
 jsonResponse = json.loads(response.read())
 for alert in jsonResponse["value"]:
-        office_defender_event = {}
-        office_defender_event['office_defender'] = alert
-        office_defender_event['query'] = 'domain'
-        send_event(json.dumps(office_defender_event))
+        microsoft_defender_event = {}
+        microsoft_defender_event['microsoft_defender'] = alert
+        microsoft_defender_event['query'] = 'domain'
+        send_event(json.dumps(microsoft_defender_event))
 
 ## Get Recommendations ##############################################################
-url = "https://api.securitycenter.microsoft.us/api/recommendations"
+url = "https://api.securitycenter.microsoft.com/api/recommendations"
 headers = {
     'Content-Type' : 'application/json',
     'Accept' : 'application/json',
@@ -102,13 +104,13 @@ req = urllib.request.Request(url, headers=headers)
 response = urllib.request.urlopen(req)
 jsonResponse = json.loads(response.read())
 for alert in jsonResponse["value"]:
-        office_defender_event = {}
-        office_defender_event['office_defender'] = alert
-        office_defender_event['query'] = 'recommendations'
-        send_event(json.dumps(office_defender_event))
+        microsoft_defender_event = {}
+        microsoft_defender_event['microsoft_defender'] = alert
+        microsoft_defender_event['query'] = 'recommendations'
+        send_event(json.dumps(microsoft_defender_event))
 
 ## Get Exposure Score  ##############################################################
-url = "https://api.securitycenter.microsoft.us/api/exposureScore/ByMachineGroups"
+url = "https://api.securitycenter.microsoft.com/api/exposureScore/ByMachineGroups"
 headers = {
     'Content-Type' : 'application/json',
     'Accept' : 'application/json',
@@ -120,13 +122,13 @@ req = urllib.request.Request(url, headers=headers)
 response = urllib.request.urlopen(req)
 jsonResponse = json.loads(response.read())
 for alert in jsonResponse["value"]:
-        office_defender_event = {}
-        office_defender_event['office_defender'] = alert
-        office_defender_event['query'] = 'exposurescore'
-        send_event(json.dumps(office_defender_event))
+        microsoft_defender_event = {}
+        microsoft_defender_event['microsoft_defender'] = alert
+        microsoft_defender_event['query'] = 'exposurescore'
+        send_event(json.dumps(microsoft_defender_event))
 
 ## Get Software  ##############################################################
-url = "https://api.securitycenter.microsoft.us/api/Software"
+url = "https://api.securitycenter.microsoft.com/api/Software"
 headers = {
     'Content-Type' : 'application/json',
     'Accept' : 'application/json',
@@ -138,13 +140,13 @@ req = urllib.request.Request(url, headers=headers)
 response = urllib.request.urlopen(req)
 jsonResponse = json.loads(response.read())
 for alert in jsonResponse["value"]:
-        office_defender_event = {}
-        office_defender_event['office_defender'] = alert
-        office_defender_event['query'] = 'software'
-        send_event(json.dumps(office_defender_event))
+        microsoft_defender_event = {}
+        microsoft_defender_event['microsoft_defender'] = alert
+        microsoft_defender_event['query'] = 'software'
+        send_event(json.dumps(microsoft_defender_event))
 
 ## Get Vulnerabilities  ##############################################################
-url = "https://api.securitycenter.microsoft.us/api/vulnerabilities/machinesVulnerabilities"
+url = "https://api.securitycenter.microsoft.com/api/vulnerabilities/machinesVulnerabilities"
 headers = {
     'Content-Type' : 'application/json',
     'Accept' : 'application/json',
@@ -156,7 +158,7 @@ req = urllib.request.Request(url, headers=headers)
 response = urllib.request.urlopen(req)
 jsonResponse = json.loads(response.read())
 for alert in jsonResponse["value"]:
-        office_defender_event = {}
-        office_defender_event['office_defender'] = alert
-        office_defender_event['query'] = 'vulnerabilities'
-        send_event(json.dumps(office_defender_event))
+        microsoft_defender_event = {}
+        microsoft_defender_event['microsoft_defender'] = alert
+        microsoft_defender_event['query'] = 'vulnerabilities'
+        send_event(json.dumps(microsoft_defender_event))
