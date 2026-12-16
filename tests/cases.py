@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
 (204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622), the OpenCTI rules
-(100623-100625), the Sysmon Event 29 rules (109212, 128101-128114), the rules for Sysmon Events 6 and 17-25
-(109203-109208, 116101-116106, 117101-117106, 121101-121103, 121201), the Sysmon Event 7 exclusions (900123-900145,
-900169-900186), the classic Windows PowerShell log rules (100534, 100550) and the rules that read a CDB list (100543,
-102503, 200120), injected into a throwaway manager by run_tests.sh.
+(100623-100625), the AbuseIPDB rule (100651), the Sysmon Event 29 rules (109212, 128101-128114), the rules for Sysmon
+Events 6 and 17-25 (109203-109208, 116101-116106, 117101-117106, 121101-121103, 121201), the Sysmon Event 7 exclusions
+(900123-900145, 900169-900186), the classic Windows PowerShell log rules (100534, 100550) and the rules that read a CDB
+list (100543, 102503, 200120), injected into a throwaway manager by run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
 rule, and controls must stay on the stock or SOCFortress rule they ended on before. Events go through analysisd's
@@ -1483,6 +1483,59 @@ def opencti():
 
 
 # ---------------------------------------------------------------------------------------------------
+# AbuseIPDB (100651): the events AbuseIPDB/custom-abuseipdb.py writes to analysisd's queue
+# ---------------------------------------------------------------------------------------------------
+
+# An agent's alert. custom-abuseipdb.py sends the manager's own alerts, and AbuseIPDB's refusals, from location
+# "abuseipdb", without the agent part. tests/test_abuseipdb.py runs the script itself.
+ABUSEIPDB_AGENT = "[001] (web01) 10.0.5.21->abuseipdb"
+
+
+def abuseipdb_event(body, location=ABUSEIPDB_AGENT):
+    return {"kind": "text", "location": location, "event": json.dumps(body)}
+
+
+def abuseipdb_check(srcip, score, reports=52):
+    """custom-abuseipdb.py's event for an sshd login failure from SRCIP: what AbuseIPDB knows of it, from REPORTS
+    reports (none: AbuseIPDB has no report, and the event says only found 0)."""
+    source = {"alert_id": "1765792800.%d" % nxt(), "rule": "5760", "description": "sshd: authentication failed.",
+              "full_log": "Dec 15 10:00:00 web01 sshd[4242]: Failed password for root from %s port 52144 ssh2" % srcip,
+              "srcip": srcip}
+    found = {"found": 1 if reports else 0, "source": source}
+    if reports:
+        found.update({"abuse_confidence_score": score, "country_code": "NL",
+                      "usage_type": "Data Center/Web Hosting/Transit", "isp": "Example Hosting B.V.",
+                      "domain": "example.net", "total_reports": reports,
+                      "last_reported_at": "2026-12-15T09:58:12+00:00"})
+    return {"abuseipdb": found, "integration": "custom-abuseipdb"}
+
+
+def abuseipdb():
+    refused = {"abuseipdb": {"error": 401, "description": "Authentication failed. Your API key is either missing, "
+                             "incorrect, or revoked. Note: The APIv2 key differs from the APIv1 key."},
+               "integration": "custom-abuseipdb"}
+    return [
+        ("AbuseIPDB reports the address, confidence 100", abuseipdb_event(abuseipdb_check("203.0.113.10", 100)),
+         "100651", 12),
+        ("AbuseIPDB reports the address, confidence 1", abuseipdb_event(abuseipdb_check("203.0.113.11", 1)),
+         "100651", 12),
+        ("reported address in the manager's own alert",
+         abuseipdb_event(abuseipdb_check("203.0.113.12", 100), "abuseipdb"), "100651", 12),
+        # The script escapes each ":" of the location as "|:", and inject.py does the same.
+        ("reported address, from an agent with an IPv6 address",
+         abuseipdb_event(abuseipdb_check("203.0.113.13", 100), "[002] (web02) 2001:db8::5->abuseipdb"), "100651", 12),
+        ("reported address, from an agent without an address",
+         abuseipdb_event(abuseipdb_check("203.0.113.14", 100), "[003] (web03) any->abuseipdb"), "100651", 12),
+        # The near misses end on stock 1002 at level 2, below the alert level: "failed" is in the sshd log or the error.
+        ("near miss: reported, but at confidence 0", abuseipdb_event(abuseipdb_check("203.0.113.15", 0)),
+         "not 100651", None),
+        ("near miss: AbuseIPDB has no report of the address",
+         abuseipdb_event(abuseipdb_check("203.0.113.16", 0, reports=0)), "not 100651", None),
+        ("near miss: AbuseIPDB refused the call", abuseipdb_event(refused, "abuseipdb"), "not 100651", None),
+    ]
+
+
+# ---------------------------------------------------------------------------------------------------
 # Sysmon Event 7 exclusions (Exclusion Rules) and the classic Windows PowerShell log (100534, 100550)
 # ---------------------------------------------------------------------------------------------------
 
@@ -1676,6 +1729,7 @@ def phases():
         ("nemesiis_sequence", nemesiis_sequence()),
         ("windows_sigma", windows_sigma()),
         ("opencti", opencti()),
+        ("abuseipdb", abuseipdb()),
         ("exclusions_event7", exclusions_event7()),
         ("windows_powershell", windows_powershell()),
         ("cdb_lists", cdb_lists()),
@@ -1730,7 +1784,8 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml", "MISP/100620-misp.xml",
               "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",
               "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml",
-              "OpenCTI/100623-opencti.xml", "Windows_Sysmon/116101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT17.xml",
+              "OpenCTI/100623-opencti.xml", "AbuseIPDB/100651-abuseipdb.xml",
+              "Windows_Sysmon/116101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT17.xml",
               "Windows_Sysmon/117101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT18.xml",
               "Windows_Sysmon/121101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT22.xml",
               "Windows_Sysmon/121201-MITRE_TECHNIQUES_FROM_SYSMON_EVENT6.xml"]
@@ -1765,7 +1820,7 @@ def verdict(want, level, r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP, OpenCTI, Sysmon Event 29 and 7, PowerShell and CDB list rule tests (run by run_tests.sh)")
+    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Sysmon Event 29 and 7, PowerShell and CDB list rule tests (run by run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")
