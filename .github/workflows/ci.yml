@@ -33,6 +33,8 @@ jobs:
         run: python -I -B -m unittest discover -s tests -p test_declare_cdb_lists.py -v
       - name: Test AbuseIPDB/custom-abuseipdb.py (the AbuseIPDB integration script)
         run: python -I -B -m unittest discover -s tests -p test_abuseipdb.py -v
+      - name: Test the Defender for Endpoint scripts (Office Defender/defender_for_endpoint_*.py)
+        run: python -I -B -m unittest discover -s tests -p test_defender_for_endpoint.py -v
 
   rules:
     name: Rules on Wazuh 4.14.11

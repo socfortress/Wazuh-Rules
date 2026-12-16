@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -26,6 +26,7 @@ manager.
 | `Windows Sigma Rules/300001-win_sigma_rules_builtin.xml` | 300001-300007 |
 | `OpenCTI/100623-opencti.xml` | 100623-100625 |
 | `AbuseIPDB/100651-abuseipdb.xml` | 100651 |
+| `Office Defender/109000-microsoft_defender.xml` | 109000-109005, 109010-109016 |
 | `Windows_Sysmon/200070-sysmon_reload.xml` | 200070 |
 | `Exclusion Rules/900000-exclusion_rules.xml` | 900123-900145, 900169-900186 (the Sysmon Event 7 exclusions) |
 | `Windows Powershell/100535-win_powershell_rules.xml` | 100534, 100543, 100550 |
@@ -98,6 +99,11 @@ The `sysmon_config_reload` phase sends the lines `sysmon_config_reload.ps1` writ
 `active-responses.log`, one per step of a Sysmon config reload. A completed summary and a service the script had to
 start end on 200070 (Active_Response's 600002 matches them too, at the same level, but 200070 loads first), a failed
 reload on 200640 and a summary with a warning on 200641.
+The `office_defender` phase sends the events `Office Defender/defender_for_endpoint_alerts.py` and
+`defender_for_endpoint_non_alert.py` write to analysisd's queue: an alert of each severity (one from a Linux agent),
+an indicator, a machine, an alert related to the domain, a recommendation, an exposure score, software and a machine
+vulnerability. A query no rule reads stays on 109000, and the location and key the scripts used to send,
+`office_defender`, end on none of these rules. `test_defender_for_endpoint.py` runs the scripts themselves (below).
 Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 210110, 210111)
 count only that phase's events.
 
@@ -163,6 +169,19 @@ of an agent with an IPv6 address is escaped as analysisd reads it; that an alert
 AbuseIPDB nothing, and one without `full_log` still works; that the request has a timeout; and that the API key, which
 integratord passes on the command line, reaches neither `integrations.log` nor the script's output, with or without
 debug.
+
+## The Defender for Endpoint scripts
+
+```sh
+python3 -I -B -m unittest discover -s tests -p test_defender_for_endpoint.py -v
+```
+
+`test_defender_for_endpoint.py` runs `Office Defender/defender_for_endpoint_alerts.py` and
+`defender_for_endpoint_non_alert.py` with a stand-in for `urllib.request.urlopen` that answers as Entra ID's token
+endpoint and the Defender for Endpoint API do (nothing leaves the machine, and a host it doesn't know fails as an
+unknown host does), and a socket in place of analysisd's queue. It checks that every event has the location and the
+`microsoft_defender` object that 109000 reads and a query one of its children reads, that every query those rules read
+is sent, and that every request goes to the API the token is for, `api.securitycenter.microsoft.com`.
 
 ## The release tool
 

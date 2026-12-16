@@ -22,7 +22,9 @@ args = parser.parse_args()
 # Send event to Wazuh manager
 def send_event(msg):
     logging.debug('Sending {} to {} socket.'.format(msg, socketAddr))
-    string = '1:office_defender:{}'.format(msg)
+    # Rule 109000 (109000-microsoft_defender.xml) reads the location microsoft_defender, and its children the
+    # event's microsoft_defender object and query.
+    string = '1:microsoft_defender:{}'.format(msg)
     sock = socket(AF_UNIX, SOCK_DGRAM)
     sock.connect(socketAddr)
     sock.send(string.encode())
@@ -66,10 +68,10 @@ req = urllib.request.Request(url, headers=headers)
 response = urllib.request.urlopen(req)
 jsonResponse = json.loads(response.read())
 for alert in jsonResponse["value"]:
-        office_defender_event = {}
-        office_defender_event['office_defender'] = alert
-        office_defender_event['query'] = 'alerts'
-        send_event(json.dumps(office_defender_event))
+        microsoft_defender_event = {}
+        microsoft_defender_event['microsoft_defender'] = alert
+        microsoft_defender_event['query'] = 'alerts'
+        send_event(json.dumps(microsoft_defender_event))
 
 ## Get Indicators#################################################################
 url = "https://api.securitycenter.microsoft.com/api/indicators"
@@ -84,7 +86,7 @@ req = urllib.request.Request(url, headers=headers)
 response = urllib.request.urlopen(req)
 jsonResponse = json.loads(response.read())
 for alert in jsonResponse["value"]:
-        office_defender_event = {}
-        office_defender_event['office_defender'] = alert
-        office_defender_event['query'] = 'indicators'
-        send_event(json.dumps(office_defender_event))
+        microsoft_defender_event = {}
+        microsoft_defender_event['microsoft_defender'] = alert
+        microsoft_defender_event['query'] = 'indicators'
+        send_event(json.dumps(microsoft_defender_event))
