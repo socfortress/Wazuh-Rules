@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -25,6 +25,7 @@ manager.
 | `Microsoft IIS/204000-iis_nemesiis.xml` | 204000-204057 |
 | `Windows Sigma Rules/300001-win_sigma_rules_builtin.xml` | 300001-300007 |
 | `OpenCTI/100623-opencti.xml` | 100623-100625 |
+| `AbuseIPDB/100651-abuseipdb.xml` | 100651 |
 | `Exclusion Rules/900000-exclusion_rules.xml` | 900123-900145, 900169-900186 (the Sysmon Event 7 exclusions) |
 | `Windows Powershell/100535-win_powershell_rules.xml` | 100534, 100543, 100550 |
 | `Windows_Sysmon/102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml` | 102503 |
@@ -74,6 +75,10 @@ The `windows_sigma` phase sends the Windows Sigma rules their Security (4662, 51
 Application (Audit-CVE) events, the Audit-CVE event as a warning, an error and an information event.
 The `opencti` phase sends the events `OpenCTI/custom-opencti.py` writes to analysisd's queue, from an agent's
 alert and from the manager's own: matches, one with 100 labels, and failed lookups.
+The `abuseipdb` phase sends the events `AbuseIPDB/custom-abuseipdb.py` writes to analysisd's queue: an address
+AbuseIPDB reports, from an agent's alert (one with an IPv6 address, whose location the script escapes), from one
+without an address and from the manager's own, and, as near misses that must not end on 100651, one reported at
+confidence 0, one AbuseIPDB has no report of and a refused call. `test_abuseipdb.py` runs the script itself (below).
 The `exclusions_event7` phase sends each Sysmon Event 7 exclusion a validly signed Symantec Endpoint Protection DLL
 load that a Windows Sysmon rule alerts on (the DLL Side-Loading tag ends on 106120 at level 3), and it must end on the
 exclusion at level 1. An unsigned DLL at the same path must stay on 106118 at level 10, and an expired signature,
@@ -137,6 +142,21 @@ python3 -I -B -m unittest discover -s tests -p test_declare_cdb_lists.py -v
 own Python (3.8 or later). The tests check that it adds only the lists the file doesn't already name (comments left
 out, a list named as its `.cdb` counted), with the indentation and line endings of the block, that a second run
 changes nothing, and that a file with no `<ruleset>` or a path outside `etc/lists` is refused untouched.
+
+## The AbuseIPDB integration script
+
+```sh
+python3 -I -B -m unittest discover -s tests -p test_abuseipdb.py -v
+```
+
+`test_abuseipdb.py` runs `AbuseIPDB/custom-abuseipdb.py` the way `wazuh-integratord` runs it: with the arguments
+Wazuh 4.14 passes, from an `integrations` folder beside `logs` and `queue/sockets`, with a stand-in for `requests`
+that answers as AbuseIPDB's v2 check API does (nothing leaves the machine) and a socket in place of analysisd's queue.
+It checks the event the script sends for a reported address, one nobody reported and a refused call; that the location
+of an agent with an IPv6 address is escaped as analysisd reads it; that an alert without a source address asks
+AbuseIPDB nothing, and one without `full_log` still works; that the request has a timeout; and that the API key, which
+integratord passes on the command line, reaches neither `integrations.log` nor the script's output, with or without
+debug.
 
 ## The release tool
 
