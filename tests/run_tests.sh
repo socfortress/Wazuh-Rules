@@ -8,9 +8,10 @@
 #
 # 1. Starts IMAGE (default wazuh/wazuh-manager:4.14.11) with no published ports.
 # 2. Installs every *.xml of this repository the way wazuh_socfortress_rules.sh does (flattened into etc/rules, its
-#    decoder files moved to etc/decoders) and the SOCFortress <ruleset> block, then the CDB lists with the installer's
-#    own install_lists, run three times (the others must keep a list the manager changed, write nothing through a link
-#    and leave ossec.conf as it was), and archives every event.
+#    decoder files moved to etc/decoders), adds the two lines Auditd/README.md adds to the image's <ruleset> (Wazuh's
+#    own auditd decoders and rules excluded), then the CDB lists with the installer's own install_lists, run three
+#    times (the others must keep a list the manager changed, write nothing through a link and leave ossec.conf as it
+#    was), and archives every event.
 # 3. Fails if wazuh-analysisd -t prints anything about these rules, or anything about the whole ruleset that
 #    tests/analysisd_known.txt doesn't list (checked on the default image only).
 # 4. Runs tests/cases.py.
@@ -34,7 +35,7 @@ while [ $# -gt 0 ]; do
     --image) IMAGE="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     --phase) PHASES+=(--phase "$2"); shift 2 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -96,30 +97,26 @@ for d in decoder-linux-sysmon.xml yara_decoders.xml auditd_decoders.xml naxsi-op
 done
 in_c sh -c 'chown wazuh:wazuh /var/ossec/etc/rules/* /var/ossec/etc/decoders/*; chmod 660 /var/ossec/etc/rules/* /var/ossec/etc/decoders/*'
 
-# The SOCFortress managers' <ruleset>: stock auditd rules and decoders replaced by the SOCFortress ones.
-RULESET_XML='  <ruleset>
-    <decoder_dir>ruleset/decoders</decoder_dir>
-    <rule_dir>ruleset/rules</rule_dir>
-    <rule_exclude>0215-policy_rules.xml</rule_exclude>
-    <rule_exclude>0365-auditd_rules.xml</rule_exclude>
-    <decoder_exclude>ruleset/decoders/0040-auditd_decoders.xml</decoder_exclude>
-    <list>etc/lists/audit-keys</list>
-    <list>etc/lists/amazon/aws-eventnames</list>
-    <list>etc/lists/security-eventchannel</list>
-    <decoder_dir>etc/decoders</decoder_dir>
-    <rule_dir>etc/rules</rule_dir>
-  </ruleset>'
-printf '%s\n' "$RULESET_XML" | docker exec -i "$NAME" sh -c 'cat > /tmp/ruleset.xml'
+echo "[*] excluding Wazuh's own auditd decoders and rules in the image's <ruleset>, as Auditd/README.md says"
 docker exec -i "$NAME" /var/ossec/framework/python/bin/python3 -I - <<'PY'
 import re
 p = "/var/ossec/etc/ossec.conf"
 s = open(p).read()
-s2, n = re.subn(r"[ \t]*<ruleset>.*?</ruleset>", open("/tmp/ruleset.xml").read().strip("\n"), s, count=1, flags=re.S)
-assert n == 1, "ruleset block not found"
+# The two lines Auditd/README.md adds to the manager's <ruleset>, whose other lines stay (Wazuh's own lists among
+# them). They go after the stock rule folder, indented like it: Wazuh reads every exclusion before the folders.
+EXCLUDE = ["<decoder_exclude>ruleset/decoders/0040-auditd_decoders.xml</decoder_exclude>",
+           "<rule_exclude>0365-auditd_rules.xml</rule_exclude>"]
+blocks = re.findall(r"<ruleset>.*?</ruleset>", s, flags=re.S)
+assert len(blocks) == 1, "expected one <ruleset> block, found %d" % len(blocks)
+assert not any(e in blocks[0] for e in EXCLUDE), "the image's <ruleset> already excludes the auditd files"
+s2, n = re.subn(r"^([ \t]*)<rule_dir>ruleset/rules</rule_dir>[ \t]*$",
+                lambda m: m.group(0) + "".join("\n" + m.group(1) + e for e in EXCLUDE), s, count=1, flags=re.M)
+assert n == 1, "<rule_dir>ruleset/rules</rule_dir> not found"
 # Test-only: no vulnerability detection. Its feed download fills several GB of the container in minutes.
 s2 = re.sub(r"(<vulnerability-detection>\s*<enabled>)yes(</enabled>)", r"\1no\2", s2)
 open(p, "w").write(s2)
 PY
+in_c grep -n -E '<(decoder|rule)_exclude>' /var/ossec/etc/ossec.conf | sed 's/^/    /'
 echo "[*] installing the CDB lists with wazuh_socfortress_rules.sh's install_lists"
 # The repository as the installer clones it, without .git (COPYFILE_DISABLE and --no-xattrs keep macOS metadata out).
 in_c mkdir -p /tmp/Wazuh-Rules

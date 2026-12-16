@@ -13,30 +13,19 @@ Use the provided auditd rules to get started.
 
 Use custom decoders rather than the ones provided by Wazuh. I was seeing issues during testing with their provided decoders.
 
-Remember to exclude Wazuh's default auditd decoder and rules within the `ossec.conf` of the manager:
+Remember to exclude Wazuh's own auditd decoders and rules: add these two lines to the `<ruleset>` block of the
+manager's `/var/ossec/etc/ossec.conf`, then restart the manager (`systemctl restart wazuh-manager`).
 
+```xml
+<decoder_exclude>ruleset/decoders/0040-auditd_decoders.xml</decoder_exclude>
+<rule_exclude>0365-auditd_rules.xml</rule_exclude>
 ```
-<ruleset>
-    <!-- Default ruleset -->
-    <decoder_dir>ruleset/decoders</decoder_dir>
-    <decoder_exclude>ruleset/decoders/0040-auditd_decoders.xml</decoder_exclude>
-    <rule_dir>ruleset/rules</rule_dir>
-    <rule_exclude>0215-policy_rules.xml</rule_exclude>
-    <rule_exclude>0365-auditd_rules.xml</rule_exclude>
-    <list>etc/lists/audit-keys</list>
-    <list>etc/lists/amazon/aws-eventnames</list>
-    <list>etc/lists/security-eventchannel</list>
-    <list>etc/lists/software-vendors</list>
-    <list>etc/lists/common-ports</list>
-    <list>etc/lists/rfc-1918</list>
-    <list>etc/lists/cve</list>
-    <list>etc/lists/malicious-powershell</list>
-    <list>etc/lists/bash_profile</list>
-    <!-- User-defined ruleset -->
-    <decoder_dir>etc/decoders</decoder_dir>
-    <rule_dir>etc/rules</rule_dir>
-  </ruleset>
-  ```
+
+Anywhere inside the block will do: Wazuh reads every exclusion before it loads the folders. Keep the block's other
+lines as they are. Its `<list>` lines load the CDB lists that rules read: Wazuh's own (without the three
+`etc/lists/malicious-ioc` lists, Wazuh ignores its rules 99901-99920, warning 7616) and the SOCFortress ones, which
+`wazuh_socfortress_rules.sh` names there (see [CDB lists](../README.md#cdb-lists)). On a cluster, every node needs the
+two lines: the master's `ossec.conf` doesn't reach the workers.
 
 ## Shell startup files (200120)
 

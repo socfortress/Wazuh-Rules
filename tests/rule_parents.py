@@ -10,9 +10,10 @@ and can end below its level (on itself, or on a rule that names it in <if_sid>);
 and on a base parent's sibling that is tried first and takes the same event ID. Rules tried after ours need nothing.
 
 The base parents are the <if_sid> entries that are not below another entry; everything else in <if_sid> is
-regenerated. The ruleset read is the stock one in --stock, minus the files the SOCFortress <ruleset> excludes, plus
-every rule file of this repository, in the manager's load order. A parent has to load before the rule; one that
-loads after it is reported. Run it again after a Wazuh upgrade or a change to a rule that shares a parent:
+regenerated. The ruleset read is the stock one in --stock, minus the files the manager's <ruleset> excludes (Wazuh's
+own 0215-policy_rules.xml, and 0365-auditd_rules.xml, which the Auditd README adds), plus every rule file of this
+repository, in the manager's load order. A parent has to load before the rule; one that loads after it is reported.
+Run it again after a Wazuh upgrade or a change to a rule that shares a parent:
 
     docker create --name stock wazuh/wazuh-manager:4.14.11
     docker cp stock:/var/ossec/ruleset/rules /tmp/stock-rules && docker rm stock
