@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
 (204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622), the OpenCTI rules
-(100623-100625), the AbuseIPDB rule (100651), the Sysmon Event 29 rules (109212, 128101-128114), the rules for Sysmon
-Events 6 and 17-25 (109203-109208, 116101-116106, 117101-117106, 121101-121103, 121201), the Sysmon Event 7 exclusions
-(900123-900145, 900169-900186), the classic Windows PowerShell log rules (100534, 100550) and the rules that read a CDB
-list (100543, 102503, 200120), injected into a throwaway manager by run_tests.sh.
+(100623-100625), the AbuseIPDB rule (100651), the Sysmon config reload rules (200070, 200640, 200641), the Sysmon Event
+29 rules (109212, 128101-128114), the rules for Sysmon Events 6 and 17-25 (109203-109208, 116101-116106, 117101-117106,
+121101-121103, 121201), the Sysmon Event 7 exclusions (900123-900145, 900169-900186), the classic Windows PowerShell log
+rules (100534, 100550) and the rules that read a CDB list (100543, 102503, 200120), injected into a throwaway manager by
+run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
 rule, and controls must stay on the stock or SOCFortress rule they ended on before. Events go through analysisd's
@@ -1700,6 +1701,42 @@ def cdb_lists():
     ]
 
 
+# ---------------------------------------------------------------------------------------------------
+# Sysmon config reload (200070, 200640, 200641): the lines sysmon_config_reload.ps1 writes to the agent's
+# active-responses.log, one per step, which the Windows agent reads with log_format syslog
+# ---------------------------------------------------------------------------------------------------
+
+RELOAD_LOG = r"[006] (ws02) 10.0.5.32->active-response\active-responses.log"
+CONFIG_SHA256 = "5d41402abc4b2a76b9719d911017c5925d41402abc4b2a76b9719d911017c592"
+RELOAD_SUMMARY = {"service": "Sysmon64", "service_state": "Running", "sysmon_version": "15.15",
+                  "config_sha256": CONFIG_SHA256, "loaded_config_hash": "SHA256=" + CONFIG_SHA256.upper(),
+                  "exit_code": 0}
+
+
+def reload_step(step, status, details, **extra):
+    """A line of sysmon_config_reload.ps1: its payload as ConvertTo-Json -Compress writes it."""
+    payload = {"group": "SysmonConfigReload", "step": step, "status": status, "details": details,
+               "executionTime": "00:00:%02d.%07d" % (nxt() % 60, 4815162)}
+    payload.update(extra)
+    return {"kind": "text", "location": RELOAD_LOG, "event": json.dumps(payload, separators=(",", ":"))}
+
+
+def sysmon_config_reload():
+    """Active_Response's 600002 matches these lines too, at the same level, but 200070 loads first and takes them."""
+    return [
+        ("reload summary, completed: 200070, tried before 600002",
+         reload_step("Summary", "completed", "Sysmon config reload finished", **RELOAD_SUMMARY), "200070", 3),
+        ("Sysmon was stopped and the script started it",
+         reload_step("Check Sysmon Service", "restarted", "Service Sysmon64 was Stopped; started it"), "200070", 3),
+        ("reload failed: 200640",
+         reload_step("Reload Sysmon Config", "error", "Sysmon exited with code 1. Error: configuration file is invalid",
+                     exit_code=1, config_sha256=CONFIG_SHA256, sysmon_version="15.15"), "200640", 10),
+        ("reload finished with a warning: 200641",
+         reload_step("Summary", "warning", "Sysmon config reload finished",
+                     **dict(RELOAD_SUMMARY, service_state="StartPending")), "200641", 7),
+    ]
+
+
 def phases():
     aws_main, aws_burst, aws_sweep, aws_dryrun = aws()
     gh_main, gh_clones = github()
@@ -1733,6 +1770,7 @@ def phases():
         ("exclusions_event7", exclusions_event7()),
         ("windows_powershell", windows_powershell()),
         ("cdb_lists", cdb_lists()),
+        ("sysmon_config_reload", sysmon_config_reload()),
     ]
 
 
@@ -1785,6 +1823,7 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",
               "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml",
               "OpenCTI/100623-opencti.xml", "AbuseIPDB/100651-abuseipdb.xml",
+              "Windows_Sysmon/200070-sysmon_reload.xml",
               "Windows_Sysmon/116101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT17.xml",
               "Windows_Sysmon/117101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT18.xml",
               "Windows_Sysmon/121101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT22.xml",
@@ -1794,6 +1833,7 @@ RULE_PARTS = {"Exclusion Rules/900000-exclusion_rules.xml": [(900123, 900145), (
               "Windows Powershell/100535-win_powershell_rules.xml": [(100534, 100534), (100543, 100543), (100550, 100550)],
               "Windows_Sysmon/102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml": [(102503, 102503)],
               "Auditd/200110-auditd.xml": [(200120, 200120)],
+              "Windows_Sysmon/sysmon_sensor_health_rules.xml": [(200640, 200641)],
               "Sysmon New Events/109100-win_sysmon_new_events.xml": [(109203, 109208), (109212, 109212)]}
 
 
@@ -1820,7 +1860,9 @@ def verdict(want, level, r):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Sysmon Event 29 and 7, PowerShell and CDB list rule tests (run by run_tests.sh)")
+    ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Sysmon Event "
+                                 "29 and 7, Sysmon config reload, PowerShell and CDB list rule tests (run by "
+                                 "run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")

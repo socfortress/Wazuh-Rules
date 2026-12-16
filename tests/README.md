@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -26,10 +26,12 @@ manager.
 | `Windows Sigma Rules/300001-win_sigma_rules_builtin.xml` | 300001-300007 |
 | `OpenCTI/100623-opencti.xml` | 100623-100625 |
 | `AbuseIPDB/100651-abuseipdb.xml` | 100651 |
+| `Windows_Sysmon/200070-sysmon_reload.xml` | 200070 |
 | `Exclusion Rules/900000-exclusion_rules.xml` | 900123-900145, 900169-900186 (the Sysmon Event 7 exclusions) |
 | `Windows Powershell/100535-win_powershell_rules.xml` | 100534, 100543, 100550 |
 | `Windows_Sysmon/102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml` | 102503 |
 | `Auditd/200110-auditd.xml` | 200120 |
+| `Windows_Sysmon/sysmon_sensor_health_rules.xml` | 200640-200641 (the Sysmon config reload's failures) |
 
 ```sh
 bash tests/run_tests.sh                      # every phase
@@ -92,6 +94,10 @@ Sysmon network connection to a port outside `common-ports`, before the technique
 to port 443, nor PowerShell's, which stock 92101 takes first at level 0. 200120 takes an auditd PATH record naming a listed shell startup file, while a `.bashrc` under `/home`
 ends on 200121 and another file under `/etc/profile.d` on 200112. Each port case has its own destination address,
 since 102502 alerts on a second connection to one.
+The `sysmon_config_reload` phase sends the lines `sysmon_config_reload.ps1` writes to a Windows agent's
+`active-responses.log`, one per step of a Sysmon config reload. A completed summary and a service the script had to
+start end on 200070 (Active_Response's 600002 matches them too, at the same level, but 200070 loads first), a failed
+reload on 200640 and a summary with a warning on 200641.
 Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 210110, 210111)
 count only that phase's events.
 
