@@ -1,0 +1,183 @@
+<!--
+  MikroTik RouterOS 7: logins to the router, VPN sessions and configuration changes, from the messages
+  mikrotik_decoders.xml decodes (README.md says how to send them).
+
+  204100 is level 0: analysisd tries a level-0 rule before its siblings, so these messages reach this file's rules
+  before Wazuh's generic syslog rules can take them (2501 takes "login failure" lines, 1002 lines with "failure").
+
+  A configuration change's rules read mikrotik.change, the message's own words ("user alice added"), or
+  mikrotik.command, the command RouterOS logs with it ("/ip firewall filter remove *3"), which some changes leave
+  empty (a password, a log action).
+-->
+<group name="mikrotik,">
+  <rule id="204100" level="0">
+    <decoded_as>mikrotik</decoded_as>
+    <description>MikroTik RouterOS messages grouped.</description>
+  </rule>
+
+  <!-- Logins to the router itself (topic account): Winbox, WebFig, SSH, Telnet, the API. -->
+  <rule id="204101" level="3">
+    <if_sid>204100</if_sid>
+    <field name="mikrotik.session">^in$</field>
+    <field name="mikrotik.service">\S</field>
+    <description>MikroTik: $(dstuser) logged in from $(srcip) via $(mikrotik.service)</description>
+    <group>authentication_success,</group>
+    <mitre>
+      <id>T1078</id>
+    </mitre>
+  </rule>
+
+  <rule id="204102" level="3">
+    <if_sid>204100</if_sid>
+    <field name="mikrotik.session">^out$</field>
+    <field name="mikrotik.service">\S</field>
+    <description>MikroTik: $(dstuser) logged out from $(srcip) via $(mikrotik.service)</description>
+  </rule>
+
+  <rule id="204103" level="5">
+    <if_sid>204100</if_sid>
+    <match>login failure for user </match>
+    <description>MikroTik: login failure for $(dstuser) from $(srcip) via $(mikrotik.service)</description>
+    <group>authentication_failed,</group>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <!-- As Wazuh's sshd brute force rule 5712: 8 failures from one address within 2 minutes, then quiet for
+       1 minute. -->
+  <rule id="204104" level="10" frequency="8" timeframe="120" ignore="60">
+    <if_matched_sid>204103</if_matched_sid>
+    <same_srcip />
+    <description>MikroTik: repeated login failures from $(srcip), possible break-in attempt</description>
+    <group>authentication_failures,</group>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <!-- WireGuard peers, as WGscript.rsc logs them: RouterOS logs no WireGuard sessions of its own. -->
+  <rule id="204105" level="3">
+    <if_sid>204100</if_sid>
+    <match>wireguard user </match>
+    <field name="mikrotik.session">^in$</field>
+    <description>MikroTik: WireGuard peer $(dstuser) connected from $(srcip)</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <rule id="204106" level="3">
+    <if_sid>204100</if_sid>
+    <match>wireguard user </match>
+    <field name="mikrotik.session">^out$</field>
+    <description>MikroTik: WireGuard peer $(dstuser) disconnected (last seen at $(srcip))</description>
+  </rule>
+
+  <!-- PPP sessions: L2TP, OpenVPN, PPTP, SSTP and PPPoE users. -->
+  <rule id="204107" level="3">
+    <if_sid>204100</if_sid>
+    <field name="mikrotik.session">^in$</field>
+    <field name="mikrotik.address">\S</field>
+    <description>MikroTik: VPN user $(dstuser) logged in from $(srcip), given $(mikrotik.address)</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <rule id="204108" level="3">
+    <if_sid>204100</if_sid>
+    <field name="mikrotik.session">^out$</field>
+    <field name="mikrotik.duration">^\d+$</field>
+    <description>MikroTik: VPN user $(dstuser) logged out after $(mikrotik.duration) seconds, from $(srcip)</description>
+  </rule>
+
+  <!-- Configuration changes (topics system,info). -->
+  <rule id="204110" level="3">
+    <if_sid>204100</if_sid>
+    <field name="mikrotik.actor">\S</field>
+    <description>MikroTik: $(mikrotik.change) by $(mikrotik.actor)</description>
+    <group>config_changed,</group>
+  </rule>
+
+  <!-- The router's own accounts: one added, or an account or group changed or removed (a password, a group, a
+       group's policies, allowed addresses, disabled). -->
+  <rule id="204111" level="12">
+    <if_sid>204110</if_sid>
+    <field name="mikrotik.change" type="pcre2">^user \S+ added$</field>
+    <description>MikroTik: router account $(dstuser) added by $(mikrotik.actor)</description>
+    <group>config_changed,account_changed,</group>
+    <mitre>
+      <id>T1136.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="204112" level="12">
+    <if_sid>204110</if_sid>
+    <field name="mikrotik.change" type="pcre2">^user (?:group )?\S+ (?:changed|removed)$</field>
+    <description>MikroTik: router account change: $(mikrotik.change) by $(mikrotik.actor)</description>
+    <group>config_changed,account_changed,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- A VPN account (PPP secret) added: a way back into the network. -->
+  <rule id="204113" level="10">
+    <if_sid>204110</if_sid>
+    <field name="mikrotik.change" type="pcre2">^ppp secret \S+ added$</field>
+    <description>MikroTik: VPN account $(dstuser) added by $(mikrotik.actor)</description>
+    <group>config_changed,account_changed,</group>
+    <mitre>
+      <id>T1136.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Firewall rules, IPv4 and IPv6. A filter or raw rule removed or disabled takes a protection away. -->
+  <rule id="204114" level="12">
+    <if_sid>204110</if_sid>
+    <field name="mikrotik.command" type="pcre2">^/ip(?:v6)? firewall (?:filter|raw) (?:remove |set .*\bdisabled=yes\b)</field>
+    <description>MikroTik: firewall protection taken away: $(mikrotik.change) by $(mikrotik.actor)</description>
+    <group>config_changed,</group>
+    <mitre>
+      <id>T1562.004</id>
+    </mitre>
+  </rule>
+
+  <rule id="204115" level="7">
+    <if_sid>204110</if_sid>
+    <field name="mikrotik.command" type="pcre2">^/ip(?:v6)? firewall (?:filter|nat|raw|mangle) </field>
+    <description>MikroTik: firewall change: $(mikrotik.change) by $(mikrotik.actor)</description>
+    <group>config_changed,</group>
+  </rule>
+
+  <!-- What a compromised router is made to do: run a script, on a schedule, or relay traffic as a proxy. -->
+  <rule id="204116" level="10">
+    <if_sid>204110</if_sid>
+    <field name="mikrotik.command" type="pcre2">^/system (?:script|scheduler) (?:add|set) </field>
+    <description>MikroTik: script or scheduled task change: $(mikrotik.change) by $(mikrotik.actor)</description>
+    <group>config_changed,</group>
+    <mitre>
+      <id>T1053</id>
+      <id>T1059</id>
+    </mitre>
+  </rule>
+
+  <rule id="204117" level="10">
+    <if_sid>204110</if_sid>
+    <field name="mikrotik.command" type="pcre2">^/ip (?:socks|proxy) set (?!.*\benabled=no\b)</field>
+    <description>MikroTik: proxy change: $(mikrotik.change) by $(mikrotik.actor)</description>
+    <group>config_changed,</group>
+    <mitre>
+      <id>T1090</id>
+    </mitre>
+  </rule>
+
+  <!-- The router's logging changed or removed: an action (where the log goes) or a rule (which messages go). It can
+       be the last message before the log stops. -->
+  <rule id="204118" level="10">
+    <if_sid>204110</if_sid>
+    <field name="mikrotik.change" type="pcre2">^log (?:action|rule) (?:changed|removed)$</field>
+    <description>MikroTik: logging change: $(mikrotik.change) by $(mikrotik.actor)</description>
+    <group>config_changed,</group>
+    <mitre>
+      <id>T1562</id>
+    </mitre>
+  </rule>
+</group>
