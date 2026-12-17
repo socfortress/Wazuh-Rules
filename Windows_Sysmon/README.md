@@ -38,7 +38,8 @@ It hangs on every rule of the group `sysmon_event3`, so it is tried before the l
 `common-ports` holds the ports that are normal on your network, one `PORT:` per line. `wazuh_socfortress_rules.sh`
 copies it to `/var/ossec/etc/lists` and names it in the `<ruleset>`, but keeps a `common-ports` your manager already
 has, so your additions survive the next run: see [CDB lists](../README.md#cdb-lists). The manager reads an edited list
-at its next restart. Without the list, Wazuh ignores 102503 (warning 7616).
+at its next restart. Without the list, Wazuh ignores 102503 (warning 7616). Sysmon for Linux's 200204 reads the same
+list.
 
 ## LSASS access, memory dumps and code injection (202000-202099)
 

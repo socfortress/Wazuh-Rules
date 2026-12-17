@@ -1,9 +1,14 @@
 id: sysmon-linux
 title: Sysmon for Linux
-summary: "Sysmon for Linux events decoded and recorded: process starts and ends, network connections, file creation and deletion, raw disk reads, config changes"
+summary: "Sysmon for Linux events decoded and recorded (process starts and ends, network connections, file creation and deletion, raw disk reads, config changes), and an alert on connections to uncommon ports"
 ranges: ["200150-200157", "200200-200209"]
 files: ["200150-sysmon_for_linux_rules.xml"]
 decoders: ["decoder-linux-sysmon.xml"]
 prerequisites:
   - kind: sysmon
     text: Sysmon for Linux on each Linux endpoint, logging to the system log (program name sysmon), which the agent collects
+  - kind: cdb_list
+    rules: ["200204"]
+    text: Windows_Sysmon/common-ports from socfortress/Wazuh-Rules (destination ports that don't alert; the Windows Sysmon pack's 102503 reads it too), copied to /var/ossec/etc/lists on the manager (owner wazuh) and named in the <ruleset> of ossec.conf. wazuh_socfortress_rules.sh does both
+    snippet: |
+      <list>etc/lists/common-ports</list>

@@ -8,9 +8,10 @@ in "xml" into etc/rules, flattened, then moves its decoder files to etc/decoders
 - a file ending in "xml" is not directly inside a pack folder, or not listed exactly once in its pack.yml;
 - two such files share a name (the second one copied replaces the first in etc/rules);
 - the decoder files the packs list are not exactly the ones the installer and tests/run_tests.sh move;
-- a rule reads a CDB list that its pack's folder doesn't ship, that the installer's install_lists doesn't install, or
-  that no cdb_list prerequisite names with the rule; the installer installs a list no rule reads; or a list has a line
-  that Wazuh would drop (no ':') or read as another key (spaces around the key, quotes), or a key twice;
+- a rule reads a CDB list that neither its pack's folder nor another pack ships, that the installer's install_lists
+  doesn't install, or that no cdb_list prerequisite names with the rule (one that names another pack's list names its
+  file too); the installer installs a list no rule reads; or a list has a line that Wazuh would drop (no ':') or
+  read as another key (spaces around the key, quotes), or a key twice;
 - a pack.yml has an unknown, missing or misshapen key;
 - a rule ID is defined twice (Wazuh 4.5 and later keep the first one loaded and drop the other: warning 7612);
 - a rule names a MITRE technique that analysisd doesn't load from Wazuh's MITRE database (revoked, deprecated, or
@@ -556,19 +557,26 @@ def check_lists(packs, errors):
             if not m:
                 errors.append("%s: rule %d reads the list %r: one this repository ships is etc/lists/<file>" % (rel, rid, path))
                 continue
-            entry = "%s/%s" % (folder, m.group(1))
+            own = "%s/%s" % (folder, m.group(1))
+            shipped = targets.get(m.group(1), [])
+            # A list another pack ships: the installer installs one file per name, the one every pack's rules read.
+            entry = own if (REPO / own).is_file() or len(shipped) != 1 else shipped[0]
             read.add(entry)
             if not (REPO / entry).is_file():
-                errors.append("%s: rule %d reads %s, but %s has no file %s for the installer to install"
+                errors.append("%s: rule %d reads %s, but neither %s nor another pack has a file %s for the installer to install"
                               % (rel, rid, path, folder, m.group(1)))
             elif entry not in installed:
                 errors.append("%s: install_lists doesn't install %s, which rule %d of %s reads" % (INSTALLER, entry, rid, rel))
             snippet = "<list>%s</list>" % path
-            if not any(snippet in (p.get("snippet") or "") and covers(p.get("rules"), rid) for p in prerequisites):
+            named = [p for p in prerequisites if snippet in (p.get("snippet") or "") and covers(p.get("rules"), rid)]
+            if not named:
                 errors.append("%s/pack.yml: no cdb_list prerequisite names rule %d with the snippet %s" % (folder, rid, snippet))
+            elif entry != own and not any(entry in (p.get("text") or "") for p in named):
+                errors.append("%s/pack.yml: the cdb_list prerequisite of rule %d doesn't name %s, the other pack's file it reads"
+                              % (folder, rid, entry))
     for entry in installed:
         if entry not in read and (REPO / entry).is_file():
-            errors.append("%s: install_lists installs %s, which no rule of its pack reads" % (INSTALLER, entry))
+            errors.append("%s: install_lists installs %s, which no rule reads" % (INSTALLER, entry))
 
 
 def check_stock(packs, directory, errors):
