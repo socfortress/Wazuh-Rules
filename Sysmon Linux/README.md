@@ -12,6 +12,19 @@
 * Network Connections
 * And More!
 
+## Connections to uncommon ports (200204)
+
+200204 (level 10) alerts on a Sysmon for Linux network connection (Event 3) to a destination port that isn't in
+`common-ports`, the list the Windows Sysmon pack's 102503 reads:
+[`Windows_Sysmon/common-ports`](../Windows_Sysmon/common-ports), one `PORT:` per line. `wazuh_socfortress_rules.sh`
+copies it to `/var/ossec/etc/lists` and names it in the `<ruleset>`, and keeps a `common-ports` your manager already
+has: see [CDB lists](../README.md#cdb-lists). Without the list, Wazuh ignores 200204 (warning 7616). The list says
+which ports are normal on your network, so add the ports your Linux servers use (a database's, or 55000 for the Wazuh
+API) before you rely on the alert.
+
+The Wazuh agent's and the Zabbix agent's own connections never alert: rule 200200 discards them at level 0, which
+analysisd tries before 200204.
+
 <!-- CONTACT -->
 ## Need Help?
 

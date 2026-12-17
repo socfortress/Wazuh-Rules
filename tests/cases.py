@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules (204000-204099),
-the Windows Sigma rules (300001-300007), the MISP rules (100620-100622), the OpenCTI rules (100623-100625), the
-AbuseIPDB rule (100651), the Microsoft Defender for Endpoint rules (109000-109005, 109010-109016), the YARA rules
-(200100-200103), the MikroTik RouterOS rules (204100-204118), the Sysmon config reload rules (200070, 200640, 200641),
-the Sysmon Event 29 rules (109212, 128101-128114), the rules for Sysmon Events 6 and 17-25 (109203-109208,
-116101-116106, 117101-117106, 121101-121103, 121201), the Sysmon Event 7 exclusions (900123-900145, 900169-900186), the
-classic Windows PowerShell log rules (100534, 100550) and the rules that read a CDB list (100543, 102503, 200120),
-injected into a throwaway manager by run_tests.sh.
+"""Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
+(204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622), the OpenCTI rules
+(100623-100625), the AbuseIPDB rule (100651), the Microsoft Defender for Endpoint rules (109000-109005, 109010-109016),
+the YARA rules (200100-200103), the MikroTik RouterOS rules (204100-204118), the Sysmon config reload rules (200070,
+200640, 200641), the Sysmon Event 29 rules (109212, 128101-128114), the rules for Sysmon Events 6 and 17-25
+(109203-109208, 116101-116106, 117101-117106, 121101-121103, 121201), the Sysmon Event 7 exclusions (900123-900145,
+900169-900186), the classic Windows PowerShell log rules (100534, 100550) and the rules that read a CDB list (100543,
+102503, 200120, 200204), injected into a throwaway manager by run_tests.sh.
 
 Every rule in these files has at least one case that must end on it, at its level; a case may also give the description
 the alert must have. Near misses must not end on the rule, and controls must stay on the stock or SOCFortress rule they
@@ -1669,6 +1669,25 @@ def audit_path(name, nametype="NORMAL"):
                       % (n % 1000, 40000 + n, name, 300000 + n, nametype))}
 
 
+def linux_netconn(image, dst_ip, dst_port, host="web01"):
+    """A Sysmon for Linux network connection (Event 3) as the agent reads it from the system log: XML after the
+    program name sysmon, as Sysmon for Linux writes it."""
+    n = nxt()
+    data = [("RuleName", "-"), ("UtcTime", "2026-12-16 10:00:00.%03d" % (n % 1000)), ("ProcessGuid", guid(n)),
+            ("ProcessId", str(4000 + n)), ("Image", image), ("User", "root"), ("Protocol", "tcp"), ("Initiated", "true"),
+            ("SourceIsIpv6", "false"), ("SourceIp", "10.0.7.21"), ("SourceHostname", "-"), ("SourcePort", str(40000 + n)),
+            ("SourcePortName", "-"), ("DestinationIsIpv6", "false"), ("DestinationIp", dst_ip),
+            ("DestinationHostname", "-"), ("DestinationPort", dst_port), ("DestinationPortName", "-")]
+    system = ('<System><Provider Name="Linux-Sysmon" Guid="{ff032593-a8d3-4f13-b0d6-01fc615a0f97}"/><EventID>3</EventID>'
+              '<Version>5</Version><Level>4</Level><Task>3</Task><Opcode>0</Opcode><Keywords>0x8000000000000000</Keywords>'
+              '<TimeCreated SystemTime="2026-12-16T10:00:00.%06d000Z"/><EventRecordID>%d</EventRecordID><Correlation/>'
+              '<Execution ProcessID="1069" ThreadID="1069"/><Channel>Linux-Sysmon/Operational</Channel>'
+              '<Computer>%s</Computer><Security UserId="0"/></System>' % (n, 70000 + n, host))
+    eventdata = "".join('<Data Name="%s">%s</Data>' % kv for kv in data)
+    return {"kind": "text", "location": "/var/log/syslog",
+            "event": "Dec 16 10:00:00 %s sysmon: <Event>%s<EventData>%s</EventData></Event>" % (host, system, eventdata)}
+
+
 def cdb_lists():
     """Each list is looked up by the field's whole value, as written: a key is a whole script block, port or path."""
     return [
@@ -1694,6 +1713,18 @@ def cdb_lists():
         ("near miss: connection to port 443", netconn(UPDATER, "198.51.100.11", "443"), "none", None),
         ("control: PowerShell to a missing port stays on stock 92101 (level 0)", netconn(PS, "198.51.100.12", "4444"),
          "none", None),
+        # 200204: the same list for Sysmon for Linux. It hangs on 200152 at level 10, beside the discards of 200200
+        # (level 0, so tried first) and the frequency rule 200203 (one address per case, as above).
+        ("Linux: connection to a port missing from common-ports", linux_netconn("/usr/bin/curl", "198.51.100.21", "4444"),
+         "200204", 10, "Sysmon - Event 3: Network connection to Uncommon Port by /usr/bin/curl"),
+        ("Linux: connection to a missing port from a path with spaces",
+         linux_netconn("/opt/Contoso Updater/bin/updater", "198.51.100.22", "8445"), "200204", 10),
+        ("near miss: Linux connection to port 443 stays on 200152", linux_netconn("/usr/bin/curl", "198.51.100.23", "443"),
+         "200152", 3),
+        ("control: the Wazuh agent to a missing port stays on 200200 (level 0)",
+         linux_netconn("/var/ossec/bin/wazuh-agentd", "198.51.100.24", "55000"), "none", None),
+        ("control: the Zabbix agent to its server (10051) stays on 200200 (level 0)",
+         linux_netconn("/usr/sbin/zabbix_agentd", "198.51.100.25", "10051"), "none", None),
         # 200120: bash_profile, shell start-up files
         ("PATH record for /etc/profile", audit_path("/etc/profile"), "200120", 12),
         ("PATH record for /root/.bashrc: 200120, tried before 200121", audit_path("/root/.bashrc"), "200120", 12),
@@ -2137,6 +2168,7 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
 RULE_PARTS = {"Exclusion Rules/900000-exclusion_rules.xml": [(900123, 900145), (900169, 900186)],
               "Windows Powershell/100535-win_powershell_rules.xml": [(100534, 100534), (100543, 100543), (100550, 100550)],
               "Windows_Sysmon/102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml": [(102503, 102503)],
+              "Sysmon Linux/200150-sysmon_for_linux_rules.xml": [(200204, 200204)],
               "Auditd/200110-auditd.xml": [(200120, 200120)],
               "Windows_Sysmon/sysmon_sensor_health_rules.xml": [(200640, 200641)],
               "Sysmon New Events/109100-win_sysmon_new_events.xml": [(109203, 109208), (109212, 109212)]}

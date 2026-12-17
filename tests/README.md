@@ -34,6 +34,7 @@ manager.
 | `Windows Powershell/100535-win_powershell_rules.xml` | 100534, 100543, 100550 |
 | `Windows_Sysmon/102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml` | 102503 |
 | `Auditd/200110-auditd.xml` | 200120 |
+| `Sysmon Linux/200150-sysmon_for_linux_rules.xml` | 200204 |
 | `Windows_Sysmon/sysmon_sensor_health_rules.xml` | 200640-200641 (the Sysmon config reload's failures) |
 
 ```sh
@@ -90,13 +91,15 @@ exclusion at level 1. An unsigned DLL at the same path must stay on 106118 at le
 another program or another folder on 106120.
 The `windows_powershell` phase sends the classic Windows PowerShell log's event 400 (an engine starts), which ends on
 100550, and 403, which ends on its parent 100534.
-The `cdb_lists` phase sends the three rules that read a CDB list their events. 100543 takes a PowerShell script block
+The `cdb_lists` phase sends the four rules that read a CDB list their events. 100543 takes a PowerShell script block
 that is exactly a cmdlet of `malicious-powershell` (with parameters, or in lower case, it stays on 100541), and the
 controls show the cmdlets other rules take first (stock 91806 Get-NetUser, 101318 Get-DomainUser). 102503 takes a
-Sysmon network connection to a port outside `common-ports`, before the technique rules and stock 92107 can, but not one
-to port 443, nor PowerShell's, which stock 92101 takes first at level 0. 200120 takes an auditd PATH record naming a listed shell startup file, while a `.bashrc` under `/home`
-ends on 200121 and another file under `/etc/profile.d` on 200112. Each port case has its own destination address,
-since 102502 alerts on a second connection to one.
+Sysmon network connection to a port outside `common-ports`, before the technique rules and stock 92107 can, but not
+one to port 443, nor PowerShell's, which stock 92101 takes first at level 0. 200204 does the same for Sysmon for
+Linux, reading the same list: a connection to port 443 stays on 200152, and the Wazuh and Zabbix agents' own
+connections on the discard rule 200200 (level 0). 200120 takes an auditd PATH record naming a listed shell startup
+file, while a `.bashrc` under `/home` ends on 200121 and another file under `/etc/profile.d` on 200112. Each port case
+has its own destination address, since 102502 and 200203 count connections to one.
 The `sysmon_config_reload` phase sends the lines `sysmon_config_reload.ps1` writes to a Windows agent's
 `active-responses.log`, one per step of a Sysmon config reload. A completed summary and a service the script had to
 start end on 200070 (Active_Response's 600002 matches them too, at the same level, but 200070 loads first), a failed
