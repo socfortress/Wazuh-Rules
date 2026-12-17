@@ -92,7 +92,7 @@ echo "[*] installing the repository's XML files the way wazuh_socfortress_rules.
 ( cd "$REPO" && find . -name '*xml' -not -path './.git/*' -print0 | while IFS= read -r -d '' f; do cp "$f" "$STAGE/"; done )
 in_c sh -c 'rm -f /var/ossec/etc/rules/*.xml'
 docker cp "$STAGE/." "$NAME:/var/ossec/etc/rules/"
-for d in decoder-linux-sysmon.xml yara_decoders.xml auditd_decoders.xml naxsi-opnsense_decoders.xml maltrail_decoders.xml decoder-manager-logs.xml mikrotik_decoders.xml; do
+for d in decoder-linux-sysmon.xml yara_decoders.xml auditd_decoders.xml naxsi-opnsense_decoders.xml maltrail_decoders.xml decoder-manager-logs.xml mikrotik_decoders.xml waf_decoders.xml; do
   in_c sh -c "if [ -f /var/ossec/etc/rules/$d ]; then mv /var/ossec/etc/rules/$d /var/ossec/etc/decoders/; fi"
 done
 in_c sh -c 'chown wazuh:wazuh /var/ossec/etc/rules/* /var/ossec/etc/decoders/*; chmod 660 /var/ossec/etc/rules/* /var/ossec/etc/decoders/*'

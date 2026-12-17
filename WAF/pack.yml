@@ -1,0 +1,18 @@
+id: socfortress-waf
+title: SOCFortress WAF
+summary: "Requests the SOCFortress WAF (Caddy, Coraza, OWASP CRS) blocked or detected: attacks by family, SSRF, high anomaly scores, repeated blocks from one address"
+ranges: ["205000-205099"]
+files: ["205000-socfortress_waf.xml"]
+decoders: ["waf_decoders.xml"]
+prerequisites:
+  - kind: other
+    text: In the WAF admin UI, a log forwarder of type syslog to the manager's address, without TLS (the WAF sends plain TCP, one RFC 5424 message per line); its Test button sends the event rule 205001 alerts on
+  - kind: other
+    text: A syslog listener in the manager's ossec.conf for the WAF's address (allowed-ips), then a restart of the manager
+    snippet: |
+      <remote>
+        <connection>syslog</connection>
+        <port>514</port>
+        <protocol>tcp</protocol>
+        <allowed-ips>192.0.2.10/32</allowed-ips>
+      </remote>

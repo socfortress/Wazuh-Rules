@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204118, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, YARA, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
+# Rule tests (202000-202799, 203000-203399, 204000-204118, 205000-205099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, YARA, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -24,6 +24,7 @@ manager.
 | `Endpoint Threats/203300-endpoint_threats_linux.xml` | 203300-203308 |
 | `Microsoft IIS/204000-iis_nemesiis.xml` | 204000-204057 |
 | `Mikrotik/204100-mikrotik_routeros.xml` | 204100-204118 |
+| `WAF/205000-socfortress_waf.xml` | 205000-205071 |
 | `Windows Sigma Rules/300001-win_sigma_rules_builtin.xml` | 300001-300007 |
 | `OpenCTI/100623-opencti.xml` | 100623-100625 |
 | `AbuseIPDB/100651-abuseipdb.xml` | 100651 |
@@ -77,6 +78,7 @@ and ASP.NET Application events. `nemesiis_sequence` checks that 204011 needs the
 code first, and that 204057 counts five ViewState failures. analysisd matches events on several threads, so two
 events sent 2 ms apart can be matched in either order: a case wrapped in `after()` is sent only once the earlier
 cases have their verdicts.
+The `socfortress_waf` phase sends the WAF's log forwarder messages as remoted passes them on (RFC 5424 without the `<PRI>`), one case per attack family in blocked and detected form, the score thresholds with a near miss each, and the 5 and 24 blocked requests of one address that 205070 and 205071 count.
 The `windows_sigma` phase sends the Windows Sigma rules their Security (4662, 5136, 4698), System (7045) and
 Application (Audit-CVE) events, the Audit-CVE event as a warning, an error and an information event.
 The `opencti` phase sends the events `OpenCTI/custom-opencti.py` writes to analysisd's queue, from an agent's
