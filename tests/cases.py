@@ -2197,18 +2197,19 @@ def waf():
         ("near miss: blocked, anomaly score 24", waf_event(ip(), "blocked", [("942100", "SQL Injection Attack Detected via libinjection", "CRITICAL")], 24, "/b24"),
          "205023", 9, None),
     ]
+    # analysisd matches events on several threads, so every step waits for the verdicts before it. 205070 has
+    # ignore="60": it alerts on the 5th request and stays quiet for a minute, so the next requests end on their family's
+    # rule, and 205071 is the 20th blocked request that didn't raise 205070, the 21st in all.
     burst = "198.51.100.77"
     for i in range(5):
-        step = waf_event(burst, "blocked", [("941100", "XSS Attack Detected via libinjection", "CRITICAL")], 5, "/x%d" % i)
-        step = after(step) if i == 4 else step
+        step = after(waf_event(burst, "blocked", [("941100", "XSS Attack Detected via libinjection", "CRITICAL")], 5, "/x%d" % i))
         cases.append(("blocked request %d of 5 from one address" % (i + 1), step, "205070" if i == 4 else "205026", 10 if i == 4 else 8))
     cases[-1] += ("SOCFortress WAF: %s was blocked 5 times within 5 minutes." % burst,)
     flood = "198.51.100.78"
-    for i in range(24):
-        step = waf_event(flood, "blocked", [("941100", "XSS Attack Detected via libinjection", "CRITICAL")], 5, "/f%d" % i)
-        step = after(step) if i == 23 else step
-        want = "205071" if i == 23 else "205070" if i % 5 == 4 else "205026"
-        cases.append(("blocked request %d of 24 from one address" % (i + 1), step, want, 12 if i == 23 else 10 if i % 5 == 4 else 8))
+    for i in range(21):
+        step = after(waf_event(flood, "blocked", [("941100", "XSS Attack Detected via libinjection", "CRITICAL")], 5, "/f%d" % i))
+        want = "205071" if i == 20 else "205070" if i == 4 else "205026"
+        cases.append(("blocked request %d of 21 from one address" % (i + 1), step, want, 12 if i == 20 else 10 if i == 4 else 8))
     cases += [
         ("near miss: another application's JSON over syslog",
          {"kind": "text", "location": WAF_SERVER, "event": '1 2026-12-17T10:15:02+00:00 app01 other-app - m1 - {"source":"other-app","action":"blocked","client_ip":"203.0.113.200"}'},
