@@ -78,7 +78,7 @@ and ASP.NET Application events. `nemesiis_sequence` checks that 204011 needs the
 code first, and that 204057 counts five ViewState failures. analysisd matches events on several threads, so two
 events sent 2 ms apart can be matched in either order: a case wrapped in `after()` is sent only once the earlier
 cases have their verdicts.
-The `socfortress_waf` phase sends the WAF's log forwarder messages as remoted passes them on (RFC 5424 without the `<PRI>`), one case per attack family in blocked and detected form, the score thresholds with a near miss each, and the 5 and 21 blocked requests of one address that 205070 and 205071 count, each sent after the verdict of the one before.
+The `socfortress_waf` phase sends the WAF's log forwarder messages as remoted passes them on (RFC 5424 without the `<PRI>`), one case per attack family in blocked and detected form, the score thresholds with a near miss each, and the 5 and 24 blocked requests of one address that 205070 and 205071 count, each sent after the verdict of the one before.
 The `windows_sigma` phase sends the Windows Sigma rules their Security (4662, 5136, 4698), System (7045) and
 Application (Audit-CVE) events, the Audit-CVE event as a warning, an error and an information event.
 The `opencti` phase sends the events `OpenCTI/custom-opencti.py` writes to analysisd's queue, from an agent's

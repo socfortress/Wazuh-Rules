@@ -46,8 +46,8 @@ A WAF forwarding the same file through a Wazuh agent works as well: the decoder 
 | 205040-205050 | 4-8 | The same families in detection mode, 3 to 4 levels lower |
 | 205060 | 10 | Detection mode, anomaly score 15 or more: an attack the WAF let through |
 | 205061 | 10 | Blocked, anomaly score 25 or more: several families at once |
-| 205070 | 10 | The same address blocked 5 times within 5 minutes |
-| 205071 | 12 | The same address blocked 20 more times within 5 minutes (the requests that raised 205070 aren't counted) |
+| 205070 | 10 | The same address blocked 5 times within 5 minutes; alerts again on every further 5 |
+| 205071 | 12 | The same address blocked 20 more times within 5 minutes (the requests that raised 205070 aren't counted, so it fires on the 24th in all) |
 
 A request that matched rules of several families ends on the first family in the file, which is the most dangerous
 (command injection before SQL injection); `matched_rules` in the alert lists them all. The rules read every CRS rule that
@@ -67,6 +67,9 @@ The decoder (`waf_decoders.xml`) turns each key of the event into a field, and c
 
 ## Notes
 
+- **Repeat alerts.** 205070 and 205071 have no `ignore`: Wazuh's `ignore` silences a rule for every address, so a second
+  attacker within the minute would go unreported. A long flood therefore alerts every 5th request; level 10 and 12 are
+  the ones to route to a ticket, not to a page.
 - **Detection mode.** A site in detection mode logs `detected`, not `blocked`. 205060 and the `205040` family rules are
   the ones to watch there: the attack reached your application.
 - **Source address.** `srcip` is the address the WAF resolved. Behind a load balancer or CDN, set the WAF's *Trusted
