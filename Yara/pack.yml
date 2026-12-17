@@ -1,11 +1,11 @@
 id: yara
 title: YARA
-summary: YARA rule matches from scheduled file scans on endpoints, with the matched rule, its metadata and the file path
+summary: YARA rule matches from scheduled file scans on endpoints, with the matched rule, its metadata and the file path, and the scans' errors and warnings
 ranges: ["200100-200109"]
 files: ["200100-yara_rules.xml"]
 decoders: ["yara_decoders.xml"]
 prerequisites:
   - kind: other
-    text: YARA installed on each endpoint at /usr/bin/yara, with a compiled ruleset at /usr/share/yara/yara_base_ruleset_compiled.yar
+    text: YARA installed on each endpoint at /usr/bin/yara, with a ruleset compiled by that YARA's yarac at /usr/share/yara/yara_base_ruleset_compiled.yar
   - kind: endpoint_script
-    text: "yara_full_scan.sh run from cron on each endpoint; it appends matches as wazuh-yara: lines to /var/ossec/logs/active-responses.log, which the agent reads"
+    text: "yara_full_scan.sh run from root's crontab on each endpoint; it appends a wazuh-yara: line for each match, error and warning to /var/ossec/logs/active-responses.log, which the agent reads"

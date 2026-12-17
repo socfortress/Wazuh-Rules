@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
+# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, YARA, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -28,6 +28,7 @@ manager.
 | `AbuseIPDB/100651-abuseipdb.xml` | 100651 |
 | `Office Defender/109000-microsoft_defender.xml` | 109000-109005, 109010-109016 |
 | `Windows_Sysmon/200070-sysmon_reload.xml` | 200070 |
+| `Yara/200100-yara_rules.xml` | 200100-200103 |
 | `Exclusion Rules/900000-exclusion_rules.xml` | 900123-900145, 900169-900186 (the Sysmon Event 7 exclusions) |
 | `Windows Powershell/100535-win_powershell_rules.xml` | 100534, 100543, 100550 |
 | `Windows_Sysmon/102101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT3.xml` | 102503 |
@@ -104,6 +105,15 @@ The `office_defender` phase sends the events `Office Defender/defender_for_endpo
 an indicator, a machine, an alert related to the domain, a recommendation, an exposure score, software and a machine
 vulnerability. A query no rule reads stays on 109000, and the location and key the scripts used to send,
 `office_defender`, end on none of these rules. `test_defender_for_endpoint.py` runs the scripts themselves (below).
+The `yara` phase sends the lines `Yara/yara_full_scan.sh` writes to a Linux agent's `active-responses.log`. A match
+ends on 200103, whose description names the YARA rule: of a rule with metadata on a path with spaces, of one without
+metadata, the decoder's old sample, and matches with words or a size Wazuh's generic syslog rules look for (`attack`,
+a failed login, a line of 1025 bytes or more). A warning ends on 200102, and the errors the script writes when YARA
+can't read a file or map one too large for the script's memory limit, finds no compiled ruleset or a source ruleset in
+its place, or isn't installed, on 200101. Their parent 200100 is level 0, so analysisd tries it before those generic
+rules, which took every error and some matches while it was level 1. Another `wazuh-yara:` line stays on 200100, and a
+match without the `wazuh-yara:` prefix ends on none of these rules. `test_yara_full_scan.py` runs the script itself
+(below).
 Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 210110, 210111)
 count only that phase's events.
 
@@ -182,6 +192,21 @@ endpoint and the Defender for Endpoint API do (nothing leaves the machine, and a
 unknown host does), and a socket in place of analysisd's queue. It checks that every event has the location and the
 `microsoft_defender` object that 109000 reads and a query one of its children reads, that every query those rules read
 is sent, and that every request goes to the API the token is for, `api.securitycenter.microsoft.com`.
+
+## The YARA scan script
+
+```sh
+python3 -I -B -m unittest discover -s tests -p test_yara_full_scan.py -v
+```
+
+`test_yara_full_scan.py` runs `Yara/yara_full_scan.sh` as root's crontab runs it, in a throwaway `ubuntu:24.04`
+container with Ubuntu's YARA and a ruleset compiled by its `yarac`. A scan that finds a rule with metadata on a path
+with spaces, a rule without metadata, a string that matches too often (YARA warns), a file it can't read (root runs
+without the capabilities that let it read any file), a 200 MB file (more than the script's `ulimit -v` lets YARA map)
+and a file found by its extension must write exactly the lines the `yara` phase sends, and exit 0. Without the
+compiled ruleset, with a source ruleset in its place, and without YARA, the script must write one error, scan nothing
+and exit 1. It needs Docker, and network access for `apt` in the container; without Docker it is skipped, unless `CI`
+is set.
 
 ## The release tool
 

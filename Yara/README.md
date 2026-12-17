@@ -12,6 +12,44 @@ _Must have YARA installed on your endpoints_
 ## [YARA Github](https://github.com/virustotal/yara)
 Set your YARA scan to run at set intervals by incorporating a Cronjob to run the yara_full_scan.sh script.
 
+## Setup
+
+On each Linux endpoint:
+
+1. Install YARA, so that `/usr/bin/yara` exists (`apt install yara` on Debian and Ubuntu).
+2. Compile your YARA rules, with the `yarac` of that same YARA, to the path the script reads:
+
+   ```sh
+   yarac /path/to/your/rules.yar /usr/share/yara/yara_base_ruleset_compiled.yar
+   ```
+
+   The script loads it with `yara -C`, which reads only a compiled ruleset: it refuses a `.yar` source file, and a
+   ruleset another YARA version compiled.
+3. Copy `yara_full_scan.sh` to the endpoint, for example to `/usr/local/sbin/`, make it executable
+   (`chmod 750`), and run it from root's crontab, for example every night at 02:00:
+
+   ```
+   0 2 * * * /usr/local/sbin/yara_full_scan.sh
+   ```
+
+   It scans every file under `/home/`, `/root/` and `/opt/`, and every file on the disk whose path contains `.sh`,
+   `.bin` or `.js`. The two arrays at the top of the script set those.
+
+The script appends a line for each match, error and warning to `/var/ossec/logs/active-responses.log`, which the Wazuh
+agent reads in its default configuration.
+
+## Alerts
+
+| Rule | Level | When |
+|---|---|---|
+| 200103 | 12 | A YARA rule matched a file. The alert names the YARA rule (`yara_info`), and has its metadata (`yara_metadata`, empty for a rule without a `meta` section) and the file (`file`). |
+| 200101 | 5 | YARA couldn't load the compiled ruleset, so nothing was scanned, or couldn't scan a file. `error_message` says why. |
+| 200102 | 7 | YARA warned about a file, for example that a string matched too often, so a rule's result may be wrong (`warning_message`). |
+
+Their parent, 200100, takes every `wazuh-yara:` line first, and doesn't alert on its own. It is level 0 so that Wazuh
+tries it before its own generic syslog rules, which would otherwise take a line with a word such as `error`, `attack`
+or `failed`.
+
 
 <!-- CONTACT -->
 ## Need Help?
