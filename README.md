@@ -153,12 +153,12 @@ had restarted it, and exits 1. `-y` skips the prompt, and `-d` prints each comma
 
 #### CDB lists
 
-Three rules read a CDB list, and Wazuh ignores a rule whose list isn't loaded (warning 7616):
+Four rules read a CDB list, and Wazuh ignores a rule whose list isn't loaded (warning 7616):
 
 | Rule | List | What it holds |
 |---|---|---|
 | 100543 | [`Windows Powershell/malicious-powershell`](Windows%20Powershell/malicious-powershell) | PowerView cmdlet names |
-| 102503 | [`Windows_Sysmon/common-ports`](Windows_Sysmon/common-ports) | Destination ports that don't alert |
+| 102503, 200204 | [`Windows_Sysmon/common-ports`](Windows_Sysmon/common-ports) | Destination ports that don't alert (Windows and Linux Sysmon) |
 | 200120 | [`Auditd/bash_profile`](Auditd/bash_profile) | Shell startup files |
 
 The script copies each list into `/var/ossec/etc/lists` and names it in the `<ruleset>` of

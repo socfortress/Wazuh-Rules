@@ -87,8 +87,9 @@
         <options>no_full_log</options>
     </rule>
 <!--Overrides-->
-<!--EventID = 3. Discrad events if Image = /var/ossec/bin/wazuh-agentd or Image = /usr/sbin/zabbix_agentd-->
-    <rule id="200200" level="1">
+<!--EventID = 3. Discard events if Image = /var/ossec/bin/wazuh-agentd or Image = /usr/sbin/zabbix_agentd.
+    Level 0: analysisd tries level-0 rules before their siblings, so these connections never reach 200204 either.-->
+    <rule id="200200" level="0">
         <if_sid>200152</if_sid>
         <field name="eventdata.image">wazuh-agentd$|zabbix_agentd$</field>
         <description>Sysmon - Event 3: Network connection by $(eventdata.image)</description>
@@ -132,12 +133,14 @@
 		<options>no_full_log</options>
 	</rule>
 
-<!-- Abnormal Destination Port Detected -->
+<!-- Abnormal Destination Port Detected: the destination port isn't in etc/lists/common-ports, the list Windows_Sysmon's
+     102503 reads (Windows_Sysmon/common-ports) -->
 	<rule id="200204" level="10">
 		<if_sid>200152</if_sid>
 		<list field="eventdata.destinationPort" lookup="not_match_key">etc/lists/common-ports</list>
 		<description>Sysmon - Event 3: Network connection to Uncommon Port by $(eventdata.image)</description>
 		<group>sysmon_event3,</group>
+		<options>no_full_log</options>
 	</rule>
 
 </group>
