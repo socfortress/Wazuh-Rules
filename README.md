@@ -109,6 +109,7 @@ Below are the current rules and integrations currently contained within this rep
 * [Endpoint Threats](https://github.com/socfortress/Wazuh-Rules/tree/main/Endpoint%20Threats) (attacker techniques, exploited servers and malware campaigns on Windows and Linux endpoints)
 * [Microsoft IIS](https://github.com/socfortress/Wazuh-Rules/tree/main/Microsoft%20IIS) (NemesIIS CVE-2026-142748 exploitation and follow-on activity on IIS and ASP.NET servers)
 * [MikroTik RouterOS](https://github.com/socfortress/Wazuh-Rules/tree/main/Mikrotik) (logins, VPN sessions and configuration changes on RouterOS 7 routers)
+* [SOCFortress WAF](https://github.com/socfortress/Wazuh-Rules/tree/main/WAF) (requests the SOCFortress WAF blocked or detected, sent over syslog; resolves [#54](https://github.com/socfortress/Wazuh-Rules/issues/54))
 * Tessian - WIP
 
 ### Roadmap

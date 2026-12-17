@@ -1,0 +1,341 @@
+<!--
+  SOCFortress WAF (https://github.com/socfortress/waf-platform-public, Caddy with Coraza and the OWASP Core Rule Set),
+  from the events its log forwarder sends over syslog; waf_decoders.xml decodes them and README.md says how to send
+  them.
+
+  One event is one request. action says what the WAF did: blocked (the request got the WAF's refusal), detected (a rule
+  matched but the site is in detection mode, so the request went through) or passed (nothing matched). Passed events
+  stay at level 0: they are every request the WAF sees. matched_rules is the list of every CRS rule that matched; the
+  category rules read it, so a request that matched rules of two attack families ends on the first family in this file's
+  order, which is the most dangerous first (remote command execution, then code injection, SQL injection, and so on).
+
+  205010 and 205011 take any blocked or detected request the rules below do not name (CRS protocol enforcement 920, for
+  one), so nothing blocked goes unseen. Blocked and detected requests carry the groups waf_blocked and waf_detected;
+  205070 and 205071 count the first.
+
+  Specific rules come first in the file: analysisd stops at the first sibling that matches.
+-->
+<group name="socfortress_waf,web,">
+  <rule id="205000" level="0">
+    <decoded_as>socfortress-waf</decoded_as>
+    <description>SOCFortress WAF events grouped.</description>
+  </rule>
+
+  <rule id="205002" level="0">
+    <if_sid>205000</if_sid>
+    <match type="pcre2">"action":\s*"passed"</match>
+    <description>SOCFortress WAF: request passed, no rule matched.</description>
+  </rule>
+
+  <!-- The forwarder's "Test" button in the admin UI sends this event. -->
+  <rule id="205001" level="3">
+    <if_sid>205002</if_sid>
+    <field name="transaction_id">^test-connection-check$</field>
+    <description>SOCFortress WAF: the forwarder's test event arrived; syslog from the WAF reaches Wazuh.</description>
+  </rule>
+
+  <rule id="205010" level="6">
+    <if_sid>205000</if_sid>
+    <match type="pcre2">"action":\s*"blocked"</match>
+    <description>SOCFortress WAF: request blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id), score $(anomaly_score)).</description>
+    <group>waf_blocked,</group>
+  </rule>
+
+  <rule id="205011" level="4">
+    <if_sid>205000</if_sid>
+    <match type="pcre2">"action":\s*"detected"</match>
+    <description>SOCFortress WAF: attack detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id), score $(anomaly_score)).</description>
+    <group>waf_detected,</group>
+  </rule>
+
+  <!-- Server-side request forgery and token forgery: the SOCFortress API rules 9300001-9300004 and 9300010. -->
+  <rule id="205015" level="12">
+    <if_sid>205010, 205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"93000(?:0[1-4])"</field>
+    <description>SOCFortress WAF: server-side request forgery attempt (internal address, cloud metadata or dangerous URI in a parameter): $(method) $(host)$(uri) from $(srcip).</description>
+    <group>attack,waf_ssrf,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205016" level="10">
+    <if_sid>205010, 205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"9300010"</field>
+    <description>SOCFortress WAF: JWT with an empty signature (alg:none) from $(srcip): $(method) $(host)$(uri).</description>
+    <group>attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <!-- Blocked requests, by attack family. -->
+  <rule id="205020" level="12">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"932\d*"</field>
+    <description>SOCFortress WAF: remote command execution blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+      <id>T1059</id>
+    </mitre>
+  </rule>
+
+  <rule id="205021" level="11">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"933\d*"</field>
+    <description>SOCFortress WAF: PHP code injection blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205022" level="11">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"944\d*"</field>
+    <description>SOCFortress WAF: Java attack blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205023" level="9">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"942\d*"</field>
+    <description>SOCFortress WAF: SQL injection blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,sql_injection,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205024" level="9">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"930\d*"</field>
+    <description>SOCFortress WAF: path traversal or local file inclusion blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205025" level="9">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"931\d*"</field>
+    <description>SOCFortress WAF: remote file inclusion blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205026" level="8">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"941\d*"</field>
+    <description>SOCFortress WAF: cross-site scripting blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205027" level="9">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"934\d*"</field>
+    <description>SOCFortress WAF: application attack (NodeJS, SSRF, generic) blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205028" level="8">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"921\d*"</field>
+    <description>SOCFortress WAF: HTTP protocol attack (request smuggling, splitting) blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205029" level="10">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"9300\d{3}\d*"</field>
+    <description>SOCFortress WAF: SOCFortress API rule blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_blocked,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205030" level="7">
+    <if_sid>205010</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"913\d*"</field>
+    <description>SOCFortress WAF: scanner or bot blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>web_scan,</group>
+    <mitre>
+      <id>T1595.002</id>
+    </mitre>
+  </rule>
+
+
+  <!-- Detected (not blocked) requests, by attack family. -->
+  <rule id="205040" level="8">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"932\d*"</field>
+    <description>SOCFortress WAF: remote command execution detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+      <id>T1059</id>
+    </mitre>
+  </rule>
+
+  <rule id="205041" level="7">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"933\d*"</field>
+    <description>SOCFortress WAF: PHP code injection detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205042" level="7">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"944\d*"</field>
+    <description>SOCFortress WAF: Java attack detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205043" level="6">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"942\d*"</field>
+    <description>SOCFortress WAF: SQL injection detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,sql_injection,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205044" level="6">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"930\d*"</field>
+    <description>SOCFortress WAF: path traversal or local file inclusion detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205045" level="6">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"931\d*"</field>
+    <description>SOCFortress WAF: remote file inclusion detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205046" level="5">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"941\d*"</field>
+    <description>SOCFortress WAF: cross-site scripting detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205047" level="6">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"934\d*"</field>
+    <description>SOCFortress WAF: application attack (NodeJS, SSRF, generic) detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205048" level="5">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"921\d*"</field>
+    <description>SOCFortress WAF: HTTP protocol attack (request smuggling, splitting) detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205049" level="7">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"9300\d{3}\d*"</field>
+    <description>SOCFortress WAF: SOCFortress API rule detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,attack,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205050" level="4">
+    <if_sid>205011</if_sid>
+    <field name="matched_rules" type="pcre2">"id":\s*"913\d*"</field>
+    <description>SOCFortress WAF: scanner or bot detected, not blocked: $(method) $(host)$(uri) from $(srcip) (rule $(rule_id)).</description>
+    <group>waf_detected,web_scan,</group>
+    <mitre>
+      <id>T1595.002</id>
+    </mitre>
+  </rule>
+
+  <!-- A request that matched rules of several families scores high. A site in detection mode lets these through. -->
+  <rule id="205060" level="10">
+    <if_sid>205040, 205041, 205042, 205043, 205044, 205045, 205046, 205047, 205048, 205049, 205050, 205011</if_sid>
+    <field name="anomaly_score" type="pcre2">^(?:1[5-9]|[2-9]\d|\d{3,})$</field>
+    <description>SOCFortress WAF: request with anomaly score $(anomaly_score) went through, the site is in detection mode: $(method) $(host)$(uri) from $(srcip).</description>
+    <group>waf_detected,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="205061" level="10">
+    <if_sid>205020, 205021, 205022, 205023, 205024, 205025, 205026, 205027, 205028, 205029, 205030, 205010, 205015, 205016</if_sid>
+    <field name="anomaly_score" type="pcre2">^(?:2[5-9]|[3-9]\d|\d{3,})$</field>
+    <description>SOCFortress WAF: blocked request with anomaly score $(anomaly_score), several attack families at once: $(method) $(host)$(uri) from $(srcip).</description>
+    <group>waf_blocked,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <!-- Repeated blocks from one address: a scanner or a person working through payloads. No ignore= on these two: it
+       silences the rule for every address, not only the one that set it off, so a second attacker within the minute would
+       go unreported. -->
+  <rule id="205070" level="10" frequency="5" timeframe="300">
+    <if_matched_group>waf_blocked</if_matched_group>
+    <same_srcip />
+    <description>SOCFortress WAF: $(srcip) was blocked 5 times within 5 minutes.</description>
+    <group>web_scan,</group>
+    <mitre>
+      <id>T1595.002</id>
+    </mitre>
+  </rule>
+
+  <!-- The requests that raised 205070 don't count here: analysisd keeps an event under the rule it ended on. -->
+  <rule id="205071" level="12" frequency="20" timeframe="300">
+    <if_matched_group>waf_blocked</if_matched_group>
+    <same_srcip />
+    <description>SOCFortress WAF: $(srcip) was blocked 20 more times within 5 minutes, an attack tool is running against the site.</description>
+    <group>web_scan,</group>
+    <mitre>
+      <id>T1595.002</id>
+    </mitre>
+  </rule>
+</group>

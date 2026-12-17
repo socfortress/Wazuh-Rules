@@ -231,6 +231,7 @@ install_files() {
         "maltrail_decoders.xml"
         "decoder-manager-logs.xml"
         "mikrotik_decoders.xml"
+        "waf_decoders.xml"
     )
     local file name dest decoder i
     local -A seen=()

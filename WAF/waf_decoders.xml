@@ -1,0 +1,32 @@
+<!--
+  SOCFortress WAF (https://github.com/socfortress/waf-platform-public), forwarded over syslog. Its log forwarder sends
+  one RFC 5424 message per request (forwarder_service.py in the waf-admin-api image):
+
+    <165>1 2026-12-17T10:15:02.123456+00:00 waf01 waf-platform - AbCdEf123456 - {"source":"socfortress-waf","client_ip":"203.0.113.50",...}
+
+  The message is the JSON of one event: source, event_id, timestamp, transaction_id, site_id, client_ip, method, uri,
+  host, action (blocked, detected or passed), rule_id (the first CRS rule that matched), severity, anomaly_score and
+  matched_rules (a list of id, msg, target, data and severity). remoted passes a syslog message on without its <PRI>;
+  a localfile that reads a syslog server's file keeps it. The decoders take both.
+
+  The parent's prematch ends where the JSON starts and only takes a message whose JSON begins with
+  "source":"socfortress-waf", so other applications' syslog never reaches it. The JSON decoder turns every key into a
+  field (client_ip, uri, host, action, rule_id, severity, anomaly_score, matched_rules); the last decoder copies
+  client_ip to srcip, which Wazuh's active responses, GeoIP and the dashboard's source-address views read.
+-->
+
+<decoder name="socfortress-waf">
+  <prematch type="pcre2">\s-\s(?=\{"source":"socfortress-waf")</prematch>
+</decoder>
+
+<decoder name="socfortress-waf-json">
+  <parent>socfortress-waf</parent>
+  <prematch type="pcre2" offset="after_parent">^\{</prematch>
+  <plugin_decoder offset="after_parent">JSON_Decoder</plugin_decoder>
+</decoder>
+
+<decoder name="socfortress-waf-json">
+  <parent>socfortress-waf</parent>
+  <regex type="pcre2">"client_ip":"([^"]+)"</regex>
+  <order>srcip</order>
+</decoder>

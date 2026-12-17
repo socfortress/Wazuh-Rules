@@ -2106,7 +2106,123 @@ def phases():
         ("office_defender", office_defender()),
         ("yara", yara()),
         ("mikrotik", mikrotik()),
+        ("socfortress_waf", waf()),
     ]
+
+
+# ---------------------------------------------------------------------------------------------------
+# SOCFortress WAF (205000-205099): the RFC 5424 messages the WAF's log forwarder sends (forwarder_service.py in the
+# waf-admin-api image), with remoted's <PRI> already taken off. Each case gets an address of its own, because 205070 and
+# 205071 count blocked requests per source address.
+# ---------------------------------------------------------------------------------------------------
+WAF_SERVER = "192.0.2.5"
+
+
+def waf_event(ip, action="blocked", rules=(), score=5, uri="/", transaction="AbCdEf123456", pri=False, **extra):
+    """One forwarder message. rules is a list of (CRS id, message, severity); rule_id is the first, as the admin API sets it."""
+    ev = {"source": "socfortress-waf", "event_id": "3f2b6c1e-0000-4000-8000-000000000001",
+          "timestamp": "2026-12-17T10:15:02.123456+00:00", "transaction_id": transaction,
+          "site_id": "6d2f0a52-1c11-4e6e-9a30-000000000002", "client_ip": ip, "method": "GET", "uri": uri,
+          "host": "shop.example.com", "action": action, "rule_id": rules[0][0] if rules else None,
+          "severity": rules[0][2] if rules else None, "anomaly_score": score,
+          "matched_rules": [{"id": i, "msg": m, "target": "ARGS:q", "data": "x", "severity": sv} for i, m, sv in rules]}
+    ev.update(extra)
+    sev = {"blocked": 3, "detected": 5}.get(action, 6)
+    line = "1 %s waf01 waf-platform - %s - %s" % (ev["timestamp"], transaction[:32], json.dumps(ev, separators=(",", ":")))
+    return {"kind": "text", "location": WAF_SERVER, "event": ("<%d>" % (160 + sev) + line) if pri else line}
+
+
+def waf_desc(kind, ip, uri, rule, score=None):
+    what = {"blocked": "request blocked", "detected": "attack detected, not blocked"}.get(kind, kind)
+    tail = "(rule %s, score %s)" % (rule, score) if score is not None else "(rule %s)" % rule
+    return "SOCFortress WAF: %s: GET shop.example.com%s from %s %s." % (what, uri, ip, tail)
+
+
+# (family, rule offset, CRS rule, its message, blocked level, detected level, name in the description)
+WAF_FAMILIES = [
+    ("rce", 0, "932100", "Remote Command Execution: Unix Command Injection", 12, 8, "remote command execution"),
+    ("php", 1, "933100", "PHP Injection Attack: PHP Open Tag Found", 11, 7, "PHP code injection"),
+    ("java", 2, "944100", "Remote Command Execution: Suspicious Java class detected", 11, 7, "Java attack"),
+    ("sqli", 3, "942100", "SQL Injection Attack Detected via libinjection", 9, 6, "SQL injection"),
+    ("lfi", 4, "930100", "Path Traversal Attack (/../)", 9, 6, "path traversal or local file inclusion"),
+    ("rfi", 5, "931100", "Possible Remote File Inclusion (RFI) Attack: URL Parameter using IP Address", 9, 6, "remote file inclusion"),
+    ("xss", 6, "941100", "XSS Attack Detected via libinjection", 8, 5, "cross-site scripting"),
+    ("node", 7, "934100", "Node.js Injection Attack 1/2", 9, 6, "application attack (NodeJS, SSRF, generic)"),
+    ("smuggling", 8, "921110", "HTTP Request Smuggling Attack", 8, 5, "HTTP protocol attack (request smuggling, splitting)"),
+    ("api", 9, "9300020", "Prototype pollution attack detected in request", 10, 7, "SOCFortress API rule"),
+    ("scanner", 10, "913100", "Found User-Agent associated with security scanner", 7, 4, "scanner or bot"),
+]
+
+
+def waf():
+    cases = []
+    n = [0]
+
+    def ip():
+        n[0] += 1
+        return "203.0.113.%d" % n[0]
+
+    for fam, off, crs, msg, lb, ld, name in WAF_FAMILIES:
+        for action, base, lvl, verb in (("blocked", 205020, lb, "blocked"), ("detected", 205040, ld, "detected, not blocked")):
+            a = ip()
+            u = "/%s?q=x" % fam
+            cases.append(("%s %s" % (name, action), waf_event(a, action, [(crs, msg, "CRITICAL")], 5, u),
+                          str(base + off), lvl, "SOCFortress WAF: %s %s: GET shop.example.com%s from %s (rule %s)." % (name, verb, u, a, crs)))
+    a = ip()
+    cases += [
+        ("the forwarder's test event", waf_event("127.0.0.1", "passed", [], 0, "/test", "test-connection-check", host="waf-test.local", site_id=None),
+         "205001", 3, "SOCFortress WAF: the forwarder's test event arrived; syslog from the WAF reaches Wazuh."),
+        ("a request that matched nothing", waf_event(ip(), "passed", [], 0), "none", None),
+        ("a request that matched nothing, with the <PRI> a localfile keeps", waf_event(ip(), "passed", [], 0, pri=True), "none", None),
+        ("blocked by a rule no family names (CRS 920)", waf_event(a, "blocked", [("920350", "Host header is a numeric IP address", "WARNING")], 5),
+         "205010", 6, waf_desc("blocked", a, "/", "920350", 5)),
+        ("detected by a rule no family names (CRS 920)", waf_event(ip(), "detected", [("920350", "Host header is a numeric IP address", "WARNING")], 5, "/h"),
+         "205011", 4, None),
+        ("SSRF to the cloud metadata address (9300002)", waf_event(ip(), "blocked", [("9300002", "OWASP API7:2023 - SSRF: cloud metadata endpoint in parameter", "CRITICAL")], 0, "/fetch?u=x"),
+         "205015", 12, None),
+        ("SSRF when the site is in detection mode (9300001)", waf_event(ip(), "detected", [("9300001", "OWASP API7:2023 - SSRF: internal IPv4 address in parameter", "CRITICAL")], 0, "/fetch?u=y"),
+         "205015", 12, None),
+        ("JWT with alg:none (9300010)", waf_event(ip(), "blocked", [("9300010", "OWASP API2:2023 - JWT with empty signature (alg:none attack)", "CRITICAL")], 0, "/api"),
+         "205016", 10, None),
+        ("two families: command injection comes before SQL injection",
+         waf_event(ip(), "blocked", [("942100", "SQL Injection Attack Detected via libinjection", "CRITICAL"),
+                                     ("932100", "Remote Command Execution: Unix Command Injection", "CRITICAL")], 10, "/both"),
+         "205020", 12, None),
+        ("detection mode, anomaly score 15: the request went through", waf_event(ip(), "detected", [("942100", "SQL Injection Attack Detected via libinjection", "CRITICAL")], 15, "/d15"),
+         "205060", 10, None),
+        ("near miss: detection mode, anomaly score 14", waf_event(ip(), "detected", [("942100", "SQL Injection Attack Detected via libinjection", "CRITICAL")], 14, "/d14"),
+         "205043", 6, None),
+        ("blocked, anomaly score 25: several families at once", waf_event(ip(), "blocked", [("942100", "SQL Injection Attack Detected via libinjection", "CRITICAL")], 25, "/b25"),
+         "205061", 10, None),
+        ("near miss: blocked, anomaly score 24", waf_event(ip(), "blocked", [("942100", "SQL Injection Attack Detected via libinjection", "CRITICAL")], 24, "/b24"),
+         "205023", 9, None),
+    ]
+    # analysisd matches events on several threads, so every step waits for the verdicts before it. 205070 alerts on every
+    # 5th blocked request of an address; those requests don't count towards 205071, which is the 20th that didn't raise
+    # 205070, the 24th in all.
+    burst = "198.51.100.77"
+    for i in range(5):
+        step = after(waf_event(burst, "blocked", [("941100", "XSS Attack Detected via libinjection", "CRITICAL")], 5, "/x%d" % i))
+        cases.append(("blocked request %d of 5 from one address" % (i + 1), step, "205070" if i == 4 else "205026", 10 if i == 4 else 8))
+    cases[-1] += ("SOCFortress WAF: %s was blocked 5 times within 5 minutes." % burst,)
+    flood = "198.51.100.78"
+    for i in range(24):
+        step = after(waf_event(flood, "blocked", [("941100", "XSS Attack Detected via libinjection", "CRITICAL")], 5, "/f%d" % i))
+        want = "205071" if i == 23 else "205070" if i % 5 == 4 else "205026"
+        cases.append(("blocked request %d of 24 from one address" % (i + 1), step, want, 12 if i == 23 else 10 if i % 5 == 4 else 8))
+    cases += [
+        ("near miss: another application's JSON over syslog",
+         {"kind": "text", "location": WAF_SERVER, "event": '1 2026-12-17T10:15:02+00:00 app01 other-app - m1 - {"source":"other-app","action":"blocked","client_ip":"203.0.113.200"}'},
+         "not 2050", None),
+        ("near miss: the WAF's source name in plain text",
+         {"kind": "text", "location": WAF_SERVER, "event": '1 2026-12-17T10:15:02+00:00 app01 notes - m2 - the "source":"socfortress-waf" forwarder was reconfigured'},
+         "not 2050", None),
+        ("control: sshd's failed password stays on Wazuh's 5760",
+         {"kind": "text", "location": "/var/log/auth.log",
+          "event": "Dec 17 04:02:23 web01 sshd[2211]: Failed password for root from 203.0.113.9 port 51515 ssh2"},
+         "5760", 5),
+    ]
+    return cases
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -2159,7 +2275,7 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml",
               "OpenCTI/100623-opencti.xml", "AbuseIPDB/100651-abuseipdb.xml",
               "Office Defender/109000-microsoft_defender.xml", "Windows_Sysmon/200070-sysmon_reload.xml",
-              "Yara/200100-yara_rules.xml", "Mikrotik/204100-mikrotik_routeros.xml",
+              "Yara/200100-yara_rules.xml", "Mikrotik/204100-mikrotik_routeros.xml", "WAF/205000-socfortress_waf.xml",
               "Windows_Sysmon/116101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT17.xml",
               "Windows_Sysmon/117101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT18.xml",
               "Windows_Sysmon/121101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT22.xml",
