@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, YARA, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
+# Rule tests (202000-202799, 203000-203399, 204000-204118, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, YARA, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -23,6 +23,7 @@ manager.
 | `Endpoint Threats/203000-endpoint_threats_windows.xml` | 203000-203255 |
 | `Endpoint Threats/203300-endpoint_threats_linux.xml` | 203300-203308 |
 | `Microsoft IIS/204000-iis_nemesiis.xml` | 204000-204057 |
+| `Mikrotik/204100-mikrotik_routeros.xml` | 204100-204118 |
 | `Windows Sigma Rules/300001-win_sigma_rules_builtin.xml` | 300001-300007 |
 | `OpenCTI/100623-opencti.xml` | 100623-100625 |
 | `AbuseIPDB/100651-abuseipdb.xml` | 100651 |
@@ -114,8 +115,15 @@ its place, or isn't installed, on 200101. Their parent 200100 is level 0, so ana
 rules, which took every error and some matches while it was level 1. Another `wazuh-yara:` line stays on 200100, and a
 match without the `wazuh-yara:` prefix ends on none of these rules. `test_yara_full_scan.py` runs the script itself
 (below).
-Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 210110, 210111)
-count only that phase's events.
+The `mikrotik` phase sends RouterOS 7.25.3's own messages (captured from a Cloud Hosted Router) the way the manager's
+syslog listener passes them on: with the BSD header of `remote-log-format=syslog`, and in the default format, which is
+the topics and the message alone. Logins, failures, WireGuard and VPN sessions, and configuration changes end on their
+rules, a change with the words RouterOS puts first ("changed script settings") or no command at all (a password)
+included; eight failures from one address end on 204104. The REST API's address-less login line, a PPP status line,
+the part of a long message after the first, a link coming up, another device's "changed by" line and a message with a
+logging prefix end on none of these rules, and sshd's failed password stays on Wazuh's 5760.
+Each phase starts with a manager restart, so the frequency rules (202102, 202204, 202309, 204057, 204104, 210110,
+210111) count only that phase's events.
 
 Requires Docker with a few GB free, `python3` and `openssl`. The image downloads its vulnerability feed
 on first boot (several GB within minutes); the script stops that and turns vulnerability detection off.

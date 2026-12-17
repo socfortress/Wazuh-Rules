@@ -1,71 +1,41 @@
-# Configure persistent Log
-/system logging action
-set 3 remote=xxx.xxx.xxx.xxx syslog-facility=syslog
+# WireGuard peer sessions in the RouterOS log, for rules 204105 and 204106 (204100-mikrotik_routeros.xml).
+#
+# RouterOS logs no WireGuard sessions of its own. Every 30 seconds this script looks at the peers of one WireGuard
+# interface and logs, with the topics script,info:
+#   wireguard user <peer> logged in from <address>    when a peer's last handshake becomes recent
+#   wireguard user <peer> logged out from <address>   once it is more than 3 minutes old
+# A live session renews its handshake every 2 minutes. <peer> is the peer's comment, else its name, else the start
+# of its public key; <address> is where the peer last connected from. After a reboot, the peers online are logged in
+# again; the ones offline then are not logged.
+#
+# Set interfaceName below to your WireGuard interface, upload this file to the router and run
+#   /import file-name=WGscript.rsc
+# The script remembers which peers are online in a global variable. RouterOS 7 keeps a scheduled script's global
+# variables from one run to the next only when the script and the scheduler have the write and policy policies as
+# well as read and test (tested on RouterOS 7.25.3): with fewer, every run logs every online peer in again.
 
-/system logging
-add action=remote disabled=no topics=account
-add action=remote disabled=no topics=info
-
-
-# Wireguard Online Status
 /system script
-add dont-require-permissions=no name=WGPeerStatus owner=admin policy=\
-    ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon source=":\
-    local interfaceName \"Wireguard\"\r\
-    \n\r\
-    \n:global OfflinePeerList\r\
-    \n:global OnlinePeerList\r\
-    \n\r\
-    \n:local OfflinePeerListTmp [ :toarray \"\" ]\r\
-    \n:local OnlinePeerListTmp [ :toarray \"\" ]\r\
-    \n\r\
-    \n#:log info \"Avvio script per monitorare i peer dell'interfaccia \$inter\
-    faceName\"\r\
-    \n\r\
-    \n:foreach peer in=[/interface wireguard peers find interface=\$interfaceN\
-    ame] do={\r\
-    \n    :set \$peerAddress [/interface wireguard peer get \$peer allowed-add\
-    res]\r\
-    \n    :set \$peerAddress  [:pick \$peerAddress 0 [:find \$peerAddress \"/\
-    \"]]\r\
-    \n    :local peerName [/interface wireguard peers get \$peer comment]\r\
-    \n    :local remoteIpAddress [/interface wireguard peers get \$peer curren\
-    t-endpoint-address]\r\
-    \n\r\
-    \n:if ( ([/interface wireguard peers get \$peer last-handshake] > 180) || \
-    ([:len [/interface/wireguard/peers/get \$peer last-handshake]] = 0)) do={ \
-    \r\
-    \n               :if ( \$OfflinePeerList~\"\$peerAddress(;|\\\$)\" ) do={\
-    \r\
-    \n                   #:log info \"\$peerName - \$peerAddress still Offline\
-    \"\r\
-    \n                   :set OfflinePeerListTmp ( \$OfflinePeerListTmp, \$pee\
-    rAddress );\r\
-    \n                } else={\r\
-    \n                    :log info \"wireguard user \$peerName logged out fro\
-    m \$remoteIpAddress\"\r\
-    \n                    :set OfflinePeerListTmp ( \$OfflinePeerListTmp, \$pe\
-    erAddress );\r\
-    \n                }\r\
-    \n            } else {\r\
-    \n              :if ( \$OnlinePeerList~\"\$peerAddress(;|\\\$)\" ) do={\r\
-    \n                   #:log info \"\$peerName - \$peerAddress still Online\
-    \"\r\
-    \n                   :set OnlinePeerListTmp ( \$OnlinePeerListTmp, \$peerA\
-    ddress );\r\
-    \n                } else={\r\
-    \n                    :log info \"wireguard user \$peerName logged in from\
-    \_\$remoteIpAddress\"\r\
-    \n                    :set OnlinePeerListTmp ( \$OnlinePeerListTmp, \$peer\
-    Address );\r\
-    \n                }\r\
-    \n            }\r\
-    \n}\r\
-    \n\r\
-    \n:set \$OfflinePeerList \$OfflinePeerListTmp\r\
-    \n:set \$OnlinePeerList \$OnlinePeerListTmp"
+add name=WGPeerStatus policy=read,write,policy,test dont-require-permissions=no source={
+:local interfaceName "wireguard1"
+:global WGPeerOnline
+:if ([:typeof $WGPeerOnline] != "array") do={ :set WGPeerOnline [:toarray ""] }
+:foreach peer in=[/interface wireguard peers find where interface=$interfaceName] do={
+  :local key [/interface wireguard peers get $peer public-key]
+  :local name [/interface wireguard peers get $peer comment]
+  :if ([:len $name] = 0) do={
+    :do { :set name [/interface wireguard peers get $peer name] } on-error={ :set name [:pick $key 0 8] }
+  }
+  :local from [/interface wireguard peers get $peer current-endpoint-address]
+  :local handshake [/interface wireguard peers get $peer last-handshake]
+  :local online false
+  :if ([:typeof $handshake] = "time") do={ :if ($handshake < 3m) do={ :set online true } }
+  :local was false
+  :if ([:typeof ($WGPeerOnline->$key)] = "bool") do={ :set was ($WGPeerOnline->$key) }
+  :if ($online && !$was) do={ :log info "wireguard user $name logged in from $from" }
+  :if ($was && !$online) do={ :log info "wireguard user $name logged out from $from" }
+  :set ($WGPeerOnline->$key) $online
+}
+}
 
 /system scheduler
-add interval=15s name=WGPeerCheck on-event="/system script run WGPeerStatus;" \
-    policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon \
-    start-date=2017-06-13 start-time=00:00:00
+add name=WGPeerCheck interval=30s policy=read,write,policy,test on-event="/system script run WGPeerStatus"

@@ -1,0 +1,100 @@
+<!--
+  MikroTik RouterOS 7, as RouterOS sends its log to a syslog server (see README.md). A message comes with or without
+  the syslog header, and with or without its topics in front ("system,info,account user admin ..."). The shapes, as
+  RouterOS 7.25.3 writes them:
+
+  - user <name> logged in|out from <address> via <service>                   (topics system,info,account)
+  - login failure for user <name> from <address> via <service>               (system,error,critical)
+  - <name> logged in, <address given> from <address>                         (PPP: L2TP, OpenVPN, PPTP, SSTP, PPPoE;
+  - <name> logged out, <seconds> <bytes in> <bytes out> <packets in> <packets out> from <address>   ppp,info,account)
+  - wireguard user <peer> logged in|out from <address>                       (WGscript.rsc in this folder)
+  - <what changed> by <who> (<command>)                                       (a configuration change, system,info)
+
+  A configuration change says what changed in words that vary ("filter rule removed", "new script scheduled",
+  "changed script settings"), who made it ("ssh-cmd:admin@192.0.2.10/action:24", "api:admin@::" for the REST API,
+  "scheduler:<name>" for a scheduled script) and the command, empty for some changes (a password, a log action):
+
+    filter rule removed by ssh-cmd:admin@192.0.2.10/action:24 (/ip firewall filter remove *3)
+
+  RouterOS splits a message longer than about 1000 characters into several: the first part of a long change has no
+  closing bracket, and the parts after it no shape above. "user admin logged in via api" (no address) comes with
+  every REST API login, beside the "... from <address> via rest-api" line, so it is left undecoded.
+
+  The parent decoder has no program name, so analysisd tries it on every message that has none: its prematch takes
+  only the shapes above. A message with a program name (a logging rule's prefix, "prefix: message") never reaches it.
+-->
+
+<decoder name="mikrotik">
+  <prematch type="pcre2">(?:^|\s)(?:user \S+ logged (?:in|out) from \S+ via \S|login failure for user \S+ from \S+ via \S|wireguard user \S.*? logged (?:in|out) from \S|\S+ logged (?:in, \S+|out, \d+(?: \d+){4}) from \S)|^(?:[a-z0-9-]+(?:,[a-z0-9-]+)+ )?\S.*? by \S+ \((?:(?:\*[0-9A-Fa-f]+ = )?/|\)$)</prematch>
+</decoder>
+
+<!-- Each child's prematch picks it; the siblings of a child (same name) add fields to its message. -->
+
+<decoder name="mikrotik-wireguard">
+  <parent>mikrotik</parent>
+  <prematch type="pcre2">(?:^|\s)wireguard user \S.*? logged (?:in|out) from \S</prematch>
+  <regex type="pcre2">(?:^|\s)wireguard user (\S.*?) logged (in|out) from (\S+)</regex>
+  <order>dstuser, mikrotik.session, srcip</order>
+</decoder>
+
+<decoder name="mikrotik-account">
+  <parent>mikrotik</parent>
+  <prematch type="pcre2">(?:^|\s)user \S+ logged (?:in|out) from \S+ via \S</prematch>
+  <regex type="pcre2">(?:^|\s)user (\S+) logged (in|out) from (\S+) via (\S+)</regex>
+  <order>dstuser, mikrotik.session, srcip, mikrotik.service</order>
+</decoder>
+
+<decoder name="mikrotik-login-failure">
+  <parent>mikrotik</parent>
+  <prematch type="pcre2">(?:^|\s)login failure for user \S+ from \S+ via \S</prematch>
+  <regex type="pcre2">(?:^|\s)login failure for user (\S+) from (\S+) via (\S+)</regex>
+  <order>dstuser, srcip, mikrotik.service</order>
+</decoder>
+
+<decoder name="mikrotik-ppp">
+  <parent>mikrotik</parent>
+  <prematch type="pcre2">(?:^|\s)\S+ logged (?:in, \S+|out, \d+(?: \d+){4}) from \S</prematch>
+  <regex type="pcre2">(?:^|\s)(\S+) logged (in), (\S+) from (\S+)</regex>
+  <order>dstuser, mikrotik.session, mikrotik.address, srcip</order>
+</decoder>
+
+<decoder name="mikrotik-ppp">
+  <parent>mikrotik</parent>
+  <regex type="pcre2">(?:^|\s)(\S+) logged (out), (\d+)(?: \d+){4} from (\S+)</regex>
+  <order>dstuser, mikrotik.session, mikrotik.duration, srcip</order>
+</decoder>
+
+<!-- A configuration change: its words, who and the command (without the "*3 = " RouterOS puts before an added
+     item's command). The siblings split who into the channel and the user, take the address when it is one (not
+     the REST API's "::" or the console's "serial0"), and the account a router or VPN account change is about. -->
+<decoder name="mikrotik-change">
+  <parent>mikrotik</parent>
+  <prematch type="pcre2"> by \S+ \((?:(?:\*[0-9A-Fa-f]+ = )?/|\)$)</prematch>
+  <regex type="pcre2">^(?:[a-z0-9-]+(?:,[a-z0-9-]+)+ )?(\S.*?) by (\S+) \((?:\*[0-9A-Fa-f]+ = )?(.*?)\)?$</regex>
+  <order>mikrotik.change, mikrotik.actor, mikrotik.command</order>
+</decoder>
+
+<decoder name="mikrotik-change">
+  <parent>mikrotik</parent>
+  <regex type="pcre2"> by (?:([^\s:]+):)?([^\s:@+/]+)(?:\+[^\s@]*)?@</regex>
+  <order>mikrotik.channel, srcuser</order>
+</decoder>
+
+<decoder name="mikrotik-change">
+  <parent>mikrotik</parent>
+  <regex type="pcre2"> by [^\s@]+@(\d{1,3}(?:\.\d{1,3}){3}|(?=[0-9A-Fa-f:]*[0-9A-Fa-f])[0-9A-Fa-f]*:[0-9A-Fa-f:]+)(?:/\S*)? \(</regex>
+  <order>srcip</order>
+</decoder>
+
+<decoder name="mikrotik-change">
+  <parent>mikrotik</parent>
+  <regex type="pcre2">^(?:[a-z0-9-]+(?:,[a-z0-9-]+)+ )?user (?!group )(\S+) (?:added|changed|removed) by </regex>
+  <order>dstuser</order>
+</decoder>
+
+<!-- "ppp secret <alice> added by ...": \x3c and \x3e are the angle brackets. -->
+<decoder name="mikrotik-change">
+  <parent>mikrotik</parent>
+  <regex type="pcre2">^(?:[a-z0-9-]+(?:,[a-z0-9-]+)+ )?ppp secret \x3c([^\s\x3e]+)\x3e (?:added|changed|removed) by </regex>
+  <order>dstuser</order>
+</decoder>

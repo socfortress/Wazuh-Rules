@@ -230,6 +230,7 @@ install_files() {
         "naxsi-opnsense_decoders.xml"
         "maltrail_decoders.xml"
         "decoder-manager-logs.xml"
+        "mikrotik_decoders.xml"
     )
     local file name dest decoder i
     local -A seen=()

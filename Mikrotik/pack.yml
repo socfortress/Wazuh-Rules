@@ -1,0 +1,25 @@
+id: mikrotik
+title: MikroTik RouterOS
+summary: "MikroTik RouterOS 7 logins, failures and brute force, VPN and WireGuard sessions, and changes: router accounts, firewall rules, scripts, proxies, logging"
+ranges: ["204100-204199"]
+files: ["204100-mikrotik_routeros.xml"]
+decoders: ["mikrotik_decoders.xml"]
+prerequisites:
+  - kind: other
+    text: Each router sends its log (topics info and error, no prefix) to the manager's syslog listener, or to a syslog server whose file an agent reads; replace 192.0.2.5 with that address
+    snippet: |
+      /system logging action add name=wazuh target=remote remote=192.0.2.5 remote-port=514 remote-log-format=syslog
+      /system logging add topics=info action=wazuh
+      /system logging add topics=error action=wazuh
+  - kind: other
+    text: A syslog listener in the manager's ossec.conf for the routers' addresses (allowed-ips), then a restart of the manager
+    snippet: |
+      <remote>
+        <connection>syslog</connection>
+        <port>514</port>
+        <protocol>udp</protocol>
+        <allowed-ips>192.0.2.1/32</allowed-ips>
+      </remote>
+  - kind: endpoint_script
+    rules: ["204105-204106"]
+    text: WGscript.rsc imported on the router (/import file-name=WGscript.rsc) with interfaceName set to its WireGuard interface; RouterOS logs no WireGuard sessions of its own
