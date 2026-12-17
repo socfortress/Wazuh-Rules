@@ -2,15 +2,16 @@
 """Test cases for the 202000-202799 rules, the Endpoint Threats rules (203000-203399), the NemesIIS rules
 (204000-204099), the Windows Sigma rules (300001-300007), the MISP rules (100620-100622), the OpenCTI rules
 (100623-100625), the AbuseIPDB rule (100651), the Microsoft Defender for Endpoint rules (109000-109005, 109010-109016),
-the Sysmon config reload rules (200070, 200640, 200641), the Sysmon Event 29 rules (109212, 128101-128114), the rules
-for Sysmon Events 6 and 17-25 (109203-109208, 116101-116106, 117101-117106, 121101-121103, 121201), the Sysmon Event 7
-exclusions (900123-900145, 900169-900186), the classic Windows PowerShell log rules (100534, 100550) and the rules that
-read a CDB list (100543, 102503, 200120), injected into a throwaway manager by run_tests.sh.
+the YARA rules (200100-200103), the Sysmon config reload rules (200070, 200640, 200641), the Sysmon Event 29 rules
+(109212, 128101-128114), the rules for Sysmon Events 6 and 17-25 (109203-109208, 116101-116106, 117101-117106,
+121101-121103, 121201), the Sysmon Event 7 exclusions (900123-900145, 900169-900186), the classic Windows PowerShell log
+rules (100534, 100550) and the rules that read a CDB list (100543, 102503, 200120), injected into a throwaway manager by
+run_tests.sh.
 
-Every rule in these files has at least one case that must end on it, at its level. Near misses must not end on the
-rule, and controls must stay on the stock or SOCFortress rule they ended on before. Events go through analysisd's
-queue socket the way the agent and the cloud modules deliver them (inject.py, shared with Agentic AI Attacks), so
-they take the production decode path.
+Every rule in these files has at least one case that must end on it, at its level; a case may also give the description
+the alert must have. Near misses must not end on the rule, and controls must stay on the stock or SOCFortress rule they
+ended on before. Events go through analysisd's queue socket the way the agent and the cloud modules deliver them
+(inject.py, shared with Agentic AI Attacks), so they take the production decode path.
 
 Each phase starts with a manager restart, so frequency rules count only that phase's events.
 
@@ -1805,6 +1806,92 @@ def office_defender():
     ]
 
 
+# ---------------------------------------------------------------------------------------------------
+# YARA (200100-200103): the lines Yara/yara_full_scan.sh writes to a Linux agent's active-responses.log
+# ---------------------------------------------------------------------------------------------------
+
+YARA_LOG = "[008] (web01) 10.0.5.50->/var/ossec/logs/active-responses.log"
+YARA_RULESET = "/usr/share/yara/yara_base_ruleset_compiled.yar"
+# The lines tests/test_yara_full_scan.py's scans must write, which it checks: a scan finds a rule with metadata on a
+# path with spaces, a rule without metadata, a rule whose string matches too often (YARA warns), a file it can't read,
+# a file too large for the script's memory limit and a file found by its extension; three scans stop before the first
+# file.
+YARA_LINES = {
+    "with meta": 'wazuh-yara: info: With_Meta [description="matches a test marker",author="SOCFortress"] '
+                 '/home/alice/report with meta.txt',
+    "without meta": "wazuh-yara: info: No_Meta [] /opt/app/no-meta.dat",
+    "many matches": 'wazuh-yara: info: Many_Matches [description="matches a string too often"] /root/many.dat',
+    "warning": 'wazuh-yara: warning: /root/many.dat: rule "Many_Matches": too many matches for $a, results for this '
+               'rule may be incorrect',
+    "unreadable": "wazuh-yara: error: /home/alice/locked.txt: could not open file",
+    "too large": "wazuh-yara: error: /opt/app/large.dat: could not map the file into memory (YARA error 4), as when it "
+                 "is larger than the script's ulimit -v",
+    "by extension": "wazuh-yara: info: No_Meta [] /srv/tools/dropper.sh",
+    "no ruleset": "wazuh-yara: error: nothing was scanned: cannot load the compiled ruleset %s: could not open file"
+                  % YARA_RULESET,
+    "source ruleset": "wazuh-yara: error: nothing was scanned: cannot load the compiled ruleset %s: invalid compiled "
+                      "rules file." % YARA_RULESET,
+    "no yara": "wazuh-yara: error: nothing was scanned: /usr/bin/yara not found",
+}
+
+
+def yara_event(line):
+    return {"kind": "text", "location": YARA_LOG, "event": line}
+
+
+def yara():
+    line = YARA_LINES
+    # The decoder's sample before the fix: metadata with commas, a URL and a hash, on a path under .git
+    p0wned = ('wazuh-yara: info: Hacktool_Strings_p0wnedShell [description="p0wnedShell Runspace Post Exploitation '
+              'Toolkit - file p0wnedShell.cs",license="https://creativecommons.org/licenses/by-nc/4.0/",'
+              'author="Florian Roth",reference="https://github.com/Cn33liz/p0wnedShell",date="2017-01-14",'
+              'hash1="e1f35310192416cd79e60dba0521fc6eb107f3e65741c344832c46e9b4085e60"] '
+              '/tmp/atomic-red-team/.git/objects/pack/pack-ac8e332a09d2b8b1b0793d7cafcd1faca4c9f705.pack')
+    # Lines Wazuh's generic syslog rules took while 200100 was level 1: 1002 a word such as attack (level 2, no
+    # alert), 2501 a failed login
+    attack = ('wazuh-yara: info: Attack_Tool [description="finds an attack tool",author="SOCFortress"] '
+              '/usr/local/bin/tool')
+    failed_login = 'wazuh-yara: info: Login_Kit [description="Failed Login Helper"] /tmp/kit.py'
+    # Long metadata: rule 1003 matches a line of 1025 bytes or more, but doesn't alert and lets the other rules try
+    hashes = ",".join('hash%d="%s"' % (i, ("%x" % i * 64)[:64]) for i in range(1, 17))
+    long_line = 'wazuh-yara: info: Long_Meta [description="a rule with many hashes",%s] /tmp/sample.bin' % hashes
+    assert len(long_line) >= 1025, "the long line must be as long as rule 1003's maxsize"
+    return [
+        ("match of a rule with metadata, on a path with spaces", yara_event(line["with meta"]), "200103", 12,
+         "YARA With_Meta detected."),
+        ("match of a rule without metadata ([])", yara_event(line["without meta"]), "200103", 12,
+         "YARA No_Meta detected."),
+        ("match of a rule whose string matches too often", yara_event(line["many matches"]), "200103", 12,
+         "YARA Many_Matches detected."),
+        ("match in a file found by its extension", yara_event(line["by extension"]), "200103", 12,
+         "YARA No_Meta detected."),
+        ("match from the decoder's own sample", yara_event(p0wned), "200103", 12,
+         "YARA Hacktool_Strings_p0wnedShell detected."),
+        ("match whose metadata says attack (rule 1002's words)", yara_event(attack), "200103", 12,
+         "YARA Attack_Tool detected."),
+        ("match whose metadata reads like a failed login (rule 2501)", yara_event(failed_login), "200103", 12,
+         "YARA Login_Kit detected."),
+        ("match on a line of 1025 bytes or more (long metadata)", yara_event(long_line), "200103", 12,
+         "YARA Long_Meta detected."),
+        ("warning: too many matches", yara_event(line["warning"]), "200102", 7,
+         "YARA warning: " + line["warning"].split("warning: ", 1)[1]),
+        ("error: a file YARA can't read", yara_event(line["unreadable"]), "200101", 5,
+         "YARA error: /home/alice/locked.txt: could not open file"),
+        ("error: a file too large for the script's memory limit", yara_event(line["too large"]), "200101", 5,
+         "YARA error: " + line["too large"].split("error: ", 1)[1]),
+        ("error: no compiled ruleset", yara_event(line["no ruleset"]), "200101", 5,
+         "YARA error: " + line["no ruleset"].split("error: ", 1)[1]),
+        ("error: a source ruleset where the compiled one goes", yara_event(line["source ruleset"]), "200101", 5,
+         "YARA error: " + line["source ruleset"].split("error: ", 1)[1]),
+        ("error: no YARA", yara_event(line["no yara"]), "200101", 5,
+         "YARA error: nothing was scanned: /usr/bin/yara not found"),
+        ("a wazuh-yara line of another kind ends on 200100 (level 0)", yara_event("wazuh-yara: debug: scan started"),
+         "none", None),
+        ("near miss: a match line without the wazuh-yara prefix",
+         yara_event(line["with meta"][len("wazuh-yara: "):]), "not 20010", None),
+    ]
+
+
 def phases():
     aws_main, aws_burst, aws_sweep, aws_dryrun = aws()
     gh_main, gh_clones = github()
@@ -1840,6 +1927,7 @@ def phases():
         ("cdb_lists", cdb_lists()),
         ("sysmon_config_reload", sysmon_config_reload()),
         ("office_defender", office_defender()),
+        ("yara", yara()),
     ]
 
 
@@ -1893,6 +1981,7 @@ RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active D
               "Microsoft IIS/204000-iis_nemesiis.xml", "Windows Sigma Rules/300001-win_sigma_rules_builtin.xml",
               "OpenCTI/100623-opencti.xml", "AbuseIPDB/100651-abuseipdb.xml",
               "Office Defender/109000-microsoft_defender.xml", "Windows_Sysmon/200070-sysmon_reload.xml",
+              "Yara/200100-yara_rules.xml",
               "Windows_Sysmon/116101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT17.xml",
               "Windows_Sysmon/117101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT18.xml",
               "Windows_Sysmon/121101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT22.xml",
@@ -1917,7 +2006,7 @@ def rule_ids():
     return ids
 
 
-def verdict(want, level, r):
+def verdict(want, level, r, description=None):
     rid, got = r.get("rule_id"), r.get("level")
     if r.get("error"):
         return False
@@ -1925,13 +2014,13 @@ def verdict(want, level, r):
         return rid is None or got == 0
     if want.startswith("not "):
         return rid is None or not rid.startswith(want[4:])
-    return rid == want and got == level
+    return rid == want and got == level and (description is None or r.get("description") == description)
 
 
 def main():
     ap = argparse.ArgumentParser(description="202000-204099, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for "
-                                 "Endpoint, Sysmon Event 29 and 7, Sysmon config reload, PowerShell and CDB list rule "
-                                 "tests (run by run_tests.sh)")
+                                 "Endpoint, YARA, Sysmon Event 29 and 7, Sysmon config reload, PowerShell and CDB list "
+                                 "rule tests (run by run_tests.sh)")
     ap.add_argument("--container")
     ap.add_argument("--phase", action="append", help="run only this phase (repeatable)")
     ap.add_argument("--list", action="store_true", help="print the cases and exit")
@@ -1942,7 +2031,7 @@ def main():
         sys.exit("rules without a case that must end on them: %s" % ", ".join(missing))
     if args.list:
         for name, cases in selected:
-            for title, _, want, level in cases:
+            for title, _, want, level in (c[:4] for c in cases):
                 print("%-22s %-8s %-4s %s" % (name, want, level if level is not None else "", title))
         return 0
     if not args.container:
@@ -1953,15 +2042,19 @@ def main():
         steps = [dict(c[1], key="%s-%d" % (name, i)) for i, c in enumerate(cases)]
         res = inject(args.container, steps)
         print("[%s]" % name)
-        for i, (title, _, want, level) in enumerate(cases):
+        for i, case in enumerate(cases):
+            title, _, want, level = case[:4]
+            description = case[4] if len(case) > 4 else None
             r = res.get("%s-%d" % (name, i), {})
-            ok = verdict(want, level, r)
+            ok = verdict(want, level, r, description)
             total += 1
             fails += not ok
             print("  %s %-62s got %s/%s, want %s/%s" % ("pass" if ok else "FAIL", title[:62], r.get("rule_id"),
                                                         r.get("level"), want, level))
             if not ok:
                 print("       %s %s" % (r.get("description") or r.get("error"), r.get("decoder") or ""))
+                if description is not None and r.get("description") != description:
+                    print("       want description: %s" % description)
     print("TOTAL: %d cases, %d failures" % (total, fails))
     return 1 if fails else 0
 

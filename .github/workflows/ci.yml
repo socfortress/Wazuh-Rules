@@ -35,6 +35,8 @@ jobs:
         run: python -I -B -m unittest discover -s tests -p test_abuseipdb.py -v
       - name: Test the Defender for Endpoint scripts (Office Defender/defender_for_endpoint_*.py)
         run: python -I -B -m unittest discover -s tests -p test_defender_for_endpoint.py -v
+      - name: Test Yara/yara_full_scan.sh (the YARA scan script, run in an ubuntu:24.04 container)
+        run: python -I -B -m unittest discover -s tests -p test_yara_full_scan.py -v
 
   rules:
     name: Rules on Wazuh 4.14.11

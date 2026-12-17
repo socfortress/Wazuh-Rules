@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Tests the 202000-202799, Endpoint Threats, NemesIIS, Windows Sigma, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint,
-# Sysmon config reload and Sysmon Events 6, 16-25 and 29 rules, the Sysmon Event 7 exclusions, Windows PowerShell's
-# 100534 and 100550, and the rules that read CDB lists (100543, 102503, 200120; tests/README.md lists their files and
-# ranges) in a throwaway local wazuh-manager container, never a live one.
+# YARA, Sysmon config reload and Sysmon Events 6, 16-25 and 29 rules, the Sysmon Event 7 exclusions, Windows
+# PowerShell's 100534 and 100550, and the rules that read CDB lists (100543, 102503, 200120; tests/README.md lists their
+# files and ranges) in a throwaway local wazuh-manager container, never a live one.
 #
 #   bash tests/run_tests.sh [--image IMAGE] [--keep] [--phase NAME ...]
 #
@@ -28,7 +28,7 @@ KEEP=0
 PHASES=()
 PYTHON="${PYTHON:-python3}"
 # The rules under test, for the analysisd -t and runtime-warning checks.
-RULES_RE='\b(202[0-7][0-9]{2}|203[0-3][0-9]{2}|204[0-9]{3}|30000[1-7]|10062[0-5]|10920[3-58]|109212|11610[1-6]|11710[1-6]|12110[1-3]|121201|1281[0-9]{2}|9001(2[3-9]|3[0-9]|4[0-5]|69|7[0-9]|8[0-6])|100534|100543|100550|100651|102503|1090(0[0-5]|1[0-6])|200070|200120|20064[01])\b'
+RULES_RE='\b(202[0-7][0-9]{2}|203[0-3][0-9]{2}|204[0-9]{3}|30000[1-7]|10062[0-5]|10920[3-58]|109212|11610[1-6]|11710[1-6]|12110[1-3]|121201|1281[0-9]{2}|9001(2[3-9]|3[0-9]|4[0-5]|69|7[0-9]|8[0-6])|100534|100543|100550|100651|102503|1090(0[0-5]|1[0-6])|200070|20010[0-3]|200120|20064[01])\b'
 
 while [ $# -gt 0 ]; do
   case "$1" in
