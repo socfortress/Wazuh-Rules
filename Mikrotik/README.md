@@ -10,7 +10,7 @@ RouterOS 7.25.3 (a Cloud Hosted Router) with Wazuh 4.14.11; RouterOS 6 is not te
 | 204101 | 3 | Login to the router (Winbox, WebFig, SSH, Telnet, API, REST API) |
 | 204102 | 3 | Logout |
 | 204103 | 5 | Login failure |
-| 204104 | 10 | 8 login failures from one address within 2 minutes (as Wazuh's sshd rule 5712) |
+| 204104 | 10 | 8 login failures from one address within 2 minutes (as Wazuh's sshd rule 5712), and again after every further 8 |
 | 204105, 204106 | 3 | WireGuard peer connected, disconnected ([WGscript.rsc](WGscript.rsc)) |
 | 204107, 204108 | 3 | VPN user logged in, logged out (PPP: L2TP, OpenVPN, PPTP, SSTP, PPPoE) |
 | 204110 | 3 | A configuration change: what changed, by whom, from where, and the command |
