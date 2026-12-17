@@ -44,9 +44,10 @@
     </mitre>
   </rule>
 
-  <!-- As Wazuh's sshd brute force rule 5712: 8 failures from one address within 2 minutes, then quiet for
-       1 minute. -->
-  <rule id="204104" level="10" frequency="8" timeframe="120" ignore="60">
+  <!-- As Wazuh's sshd brute force rule 5712: 8 failures from one address within 2 minutes. No ignore= (5712 has one):
+       it silences the rule for every address, not only the one that raised it, so a second address breaking in within
+       the minute would go unreported. A long attack alerts again after every further 8 failures. -->
+  <rule id="204104" level="10" frequency="8" timeframe="120">
     <if_matched_sid>204103</if_matched_sid>
     <same_srcip />
     <description>MikroTik: repeated login failures from $(srcip), possible break-in attempt</description>

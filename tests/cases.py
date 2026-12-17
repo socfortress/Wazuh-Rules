@@ -1952,6 +1952,13 @@ def mikrotik():
         burst.append(("login failure %d of 8 from one address" % (i + 1), after(step) if i == 7 else step,
                       "204104" if i == 7 else "204103", 10 if i == 7 else 5))
     burst[-1] += ("MikroTik: repeated login failures from 203.0.113.45, possible break-in attempt",)
+    # A second address that breaks in right after the first one's alert: ignore= would silence 204104 for every address
+    # for its 60 seconds, not only for the one that raised it (#101), so this address must still get its own alert.
+    for i, u in enumerate(users):
+        step = m("system,error,critical login failure for user %s from 203.0.113.47 via ssh" % u, header=False)
+        burst.append(("second address: login failure %d of 8, right after the first address's alert" % (i + 1),
+                      after(step) if i in (0, 7) else step, "204104" if i == 7 else "204103", 10 if i == 7 else 5))
+    burst[-1] += ("MikroTik: repeated login failures from 203.0.113.47, possible break-in attempt",)
     return [
         ("SSH login (syslog format)", m("user admin logged in from 192.0.2.10 via ssh"), "204101", 3,
          "MikroTik: admin logged in from 192.0.2.10 via ssh"),
