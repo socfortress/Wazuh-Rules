@@ -1,0 +1,111 @@
+<!--
+Palo Alto detections on top of the stock paloalto decoder (Wazuh 64500).
+Does not overwrite 64501-64508. Those stock rules are not what their IDs
+are often assumed to be: 64501 is informational/low, 64504 is critical,
+64506-64508 are children of 64505 (traffic), not of 64500.
+-->
+<group name="paloalto,">
+
+  <rule id="204200" level="0">
+    <if_sid>64500</if_sid>
+    <description>Palo Alto custom detections.</description>
+  </rule>
+
+  <rule id="204201" level="12">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^threat$</field>
+    <field name="threat_content_type" type="pcre2">(?i)^(?:command-and-control|c2)$</field>
+    <description>Palo Alto C2 on $(device_name): $(threat_id) from $(source_address) to $(destination_address).</description>
+    <group>ids,</group>
+  </rule>
+
+  <rule id="204202" level="10">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^threat$</field>
+    <field name="threat_content_type" type="pcre2">(?i)^(?:spyware|virus|wildfire|wildfire-virus)$</field>
+    <description>Palo Alto malware on $(device_name): $(threat_id) from $(source_address).</description>
+    <group>ids,malware,</group>
+  </rule>
+
+  <rule id="204203" level="10">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^threat$</field>
+    <field name="threat_content_type" type="pcre2">(?i)^vulnerability$</field>
+    <description>Palo Alto exploit attempt on $(device_name): $(threat_id) from $(source_address) to $(destination_address).</description>
+    <group>ids,attack,</group>
+  </rule>
+
+  <rule id="204204" level="9">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^threat$</field>
+    <field name="threat_content_type" type="pcre2">(?i)^phishing$</field>
+    <description>Palo Alto phishing on $(device_name) from $(source_address).</description>
+    <group>ids,</group>
+  </rule>
+
+  <rule id="204205" level="12">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^threat$</field>
+    <field name="threat_content_type" type="pcre2">(?i)^(?:dns-tunneling|evasion|tunneling)$</field>
+    <description>Palo Alto tunneling or evasion on $(device_name) from $(source_address) to $(destination_address).</description>
+    <group>ids,</group>
+  </rule>
+
+  <rule id="204206" level="11">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^threat$</field>
+    <field name="threat_content_type" type="pcre2">(?i)^data$</field>
+    <description>Palo Alto data-filtering event on $(device_name): $(threat_id) from $(source_address).</description>
+    <group>ids,</group>
+  </rule>
+
+  <rule id="204207" level="7">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^threat$</field>
+    <field name="threat_content_type" type="pcre2">(?i)^url$</field>
+    <field name="category" type="pcre2">(?i)^(?:malware|adult|gambling|phishing|weapons|hacking|proxy-avoidance-and-anonymizers)$</field>
+    <field name="action" type="pcre2">(?i)^(?:block|deny|block-url|drop)$</field>
+    <description>Palo Alto blocked URL category $(category) on $(device_name) from $(source_address).</description>
+    <group>ids,web,</group>
+  </rule>
+
+  <rule id="204208" level="5">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^threat$</field>
+    <field name="threat_content_type" type="pcre2">(?i)^url$</field>
+    <field name="action" type="pcre2">(?i)^(?:block|deny|block-url|drop)$</field>
+    <description>Palo Alto blocked URL on $(device_name), category $(category), from $(source_address).</description>
+    <group>web,</group>
+  </rule>
+
+  <rule id="204209" level="8">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^system$</field>
+    <field name="description" type="pcre2">(?i)(authentication failed|login failed|auth(?:entication)? fail)</field>
+    <description>Palo Alto failed login on $(device_name) from $(source_address).</description>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <rule id="204210" level="8">
+    <if_sid>204200</if_sid>
+    <field name="source_location" type="pcre2">(?i)^unknown$</field>
+    <description>Palo Alto event from an unknown location on $(device_name): $(source_address).</description>
+    <group>ids,</group>
+  </rule>
+
+  <rule id="204211" level="7">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^traffic$</field>
+    <field name="destination_port" type="pcre2">^(?:9999|4444|5555|6667|31337)$</field>
+    <description>Palo Alto traffic to an unusual port $(destination_port) on $(device_name), from $(source_address) to $(destination_address).</description>
+    <group>ids,</group>
+  </rule>
+
+  <rule id="204212" level="3">
+    <if_sid>204200</if_sid>
+    <field name="type" type="pcre2">(?i)^globalprotect$</field>
+    <description>Palo Alto GlobalProtect event on $(device_name) from $(source_address).</description>
+    <group>vpn,</group>
+  </rule>
+
+</group>

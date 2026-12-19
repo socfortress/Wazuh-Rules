@@ -1,0 +1,8 @@
+id: paloalto
+title: Palo Alto
+summary: Threat, URL, data-filtering, authentication, and GlobalProtect detections on the stock paloalto decoder
+ranges: ["204200-204212"]
+files: ["204200-paloalto_rules.xml"]
+prerequisites:
+  - kind: other
+    text: Forward Palo Alto syslogs to Wazuh so the stock paloalto decoder (parent rule 64500) matches them
