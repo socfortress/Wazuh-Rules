@@ -1,0 +1,135 @@
+<!--
+CUSTOM PALOALTO RULES
+RULE ID: 204200 -*
+TARGET DECODER: PALOALTO
+DO NOT MODIFY UNLESS YOU KNOW EXACTLY WHAT YOU ARE DOING!
+-->
+<group name="paloalto_custom,paloalto">
+
+  <!-- Silence Default Palo Alto Rules -->
+  <rule id="64501" level="0" overwrite="yes"><if_sid>64500</if_sid><description>Silenced default informational rule.</description></rule>
+  <rule id="64502" level="0" overwrite="yes"><if_sid>64500</if_sid><description>Silenced default low rule.</description></rule>
+  <rule id="64503" level="0" overwrite="yes"><if_sid>64500</if_sid><description>Silenced default medium rule.</description></rule>
+  <rule id="64504" level="0" overwrite="yes"><if_sid>64500</if_sid><description>Silenced default high rule.</description></rule>
+  <rule id="64505" level="0" overwrite="yes"><if_sid>64500</if_sid><description>Silenced default critical rule.</description></rule>
+  <rule id="64506" level="0" overwrite="yes"><if_sid>64500</if_sid><description>Silenced default session started traffic rule.</description></rule>
+  <rule id="64507" level="0" overwrite="yes"><if_sid>64500</if_sid><description>Silenced default session ended traffic rule.</description></rule>
+  <rule id="64508" level="0" overwrite="yes"><if_sid>64500</if_sid><description>Silenced default session dropped/denied traffic rule.</description></rule>
+
+  <!-- Parent Anchor -->
+  <rule id="204200" level="0">
+    <decoded_as>paloalto</decoded_as>
+    <description>Palo Alto generic decoder parent anchor.</description>
+  </rule>
+
+  <!-- Threat Detection -->
+  <rule id="204201" level="10">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^THREAT$</field>
+    <field name="threat_content_type">spyware|virus|wildfire|wildfire-virus|file</field>
+    <description>Palo Alto Threat: Malware/Spyware detected on $(device_name) | Threat: $(threat_id) | Src IP: $(source_address)</description>
+  </rule>
+
+  <rule id="204202" level="12">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^THREAT$</field>
+    <field name="threat_content_type">command-and-control|c2</field>
+    <description>Palo Alto CRITICAL: C2 traffic detected on $(device_name) | Threat: $(threat_id) | Src IP: $(source_address) | Dst IP: $(destination_address)</description>
+  </rule>
+
+  <rule id="204203" level="11">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^THREAT$</field>
+    <field name="threat_content_type">vulnerability</field>
+    <description>Palo Alto Threat: Vulnerability exploit attempt on $(device_name) | Threat ID: $(threat_id) | Src IP: $(source_address) | Dst IP: $(destination_address)</description>
+  </rule>
+
+  <rule id="204204" level="9">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="threat_content_type">phishing</field>
+    <description>Palo Alto Threat: Phishing activity detected on $(device_name) | Src IP: $(source_address)</description>
+  </rule>
+
+  <!-- IPS Alerts -->
+  <rule id="204205" level="10">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^THREAT$</field>
+    <field name="severity">^high$</field>
+    <description>Palo Alto IPS Alert (HIGH): Signature triggered on $(device_name) | Threat: $(threat_id) | Src IP: $(source_address) | Dst IP: $(destination_address)</description>
+  </rule>
+
+  <rule id="204206" level="13">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^THREAT$</field>
+    <field name="severity">^critical$</field>
+    <description>Palo Alto IPS Alert (CRITICAL): Signature triggered on $(device_name) | Threat: $(threat_id) | Src IP: $(source_address) | Dst IP: $(destination_address)</description>
+  </rule>
+
+  <!-- DNS & Evasion -->
+  <rule id="204207" level="12">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="threat_content_type">dns-tunneling|evasion|tunneling</field>
+    <description>Palo Alto CRITICAL: DNS Tunneling or Evasive activity on $(device_name) | Src IP: $(source_address) | Dst IP: $(destination_address)</description>
+  </rule>
+
+  <!-- URL Filtering -->
+  <rule id="204208" level="7">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^URL|THREAT</field>
+    <field name="category">malware|adult|gambling|phishing|weapons|hacking|proxy-avoidance-and-anonymizers</field>
+    <action>block|deny|block-url|drop</action>
+    <description>Palo Alto URL Violation: Blocked site access on $(device_name) | Category: $(category) | Src IP: $(source_address)</description>
+  </rule>
+
+  <rule id="204209" level="5">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^URL$</field>
+    <action>block|deny|block-url|drop</action>
+    <description>Palo Alto URL Warning: Web access blocked on $(device_name) | Category: $(category) | Src IP: $(source_address)</description>
+  </rule>
+
+  <!-- DLP Events -->
+  <rule id="204210" level="11">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^DATA|THREAT</field>
+    <field name="threat_content_type">data|dlp|file</field>
+    <description>Palo Alto DLP Alert: Exfiltration/Sensitive data breach on $(device_name) | Profile: $(threat_id) | Src IP: $(source_address)</description>
+  </rule>
+
+  <!-- Logins & Anomaly -->
+  <rule id="204211" level="8">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^SYSTEM|GLOBALPROTECT</field>
+    <field name="threat_id">auth-fail|failed|auth_failure|login-failed|auth-failed</field>
+    <description>Palo Alto Auth Alert: Failed login attempt on $(device_name) | Src IP: $(source_address)</description>
+  </rule>
+
+  <rule id="204212" level="9">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="source_location">^Unknown$|ANONYMOUS|TOR</field>
+    <description>Palo Alto Security: Access attempt from unknown/anonymous location on $(device_name) | Location: $(source_location) | Src IP: $(source_address)</description>
+  </rule>
+
+  <rule id="204213" level="7">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^TRAFFIC|THREAT</field>
+    <field name="destination_port">^9999|4444|^5555|6667|^31337|8443</field>
+    <description>Palo Alto Traffic Warning: Connection via abnormal port on $(device_name) | Port: $(destination_port) | Src IP: $(source_address) | Dst IP: $(destination_address)</description>
+  </rule>
+
+  <!-- GlobalProtect VPN -->
+  <rule id="204214" level="7">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^GLOBALPROTECT$</field>
+    <field name="threat_id">gateway-connect-failed|portal-auth-failed|gateway-auth-failed</field>
+    <description>Palo Alto GlobalProtect Alert: VPN connection failure on $(device_name) | Src IP: $(source_address)</description>
+  </rule>
+
+  <rule id="204215" level="3">
+    <if_sid>64500,64501,64502,64503,64504,64505,64508,204200</if_sid>
+    <field name="type">^GLOBALPROTECT$</field>
+    <field name="threat_id">gateway-connect-succ|portal-auth-succ</field>
+    <description>Palo Alto GlobalProtect: User successfully connected to VPN on $(device_name) | Src IP: $(source_address)</description>
+  </rule>
+
+</group>
