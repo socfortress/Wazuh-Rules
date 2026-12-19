@@ -1,0 +1,8 @@
+id: paloalto
+title: Palo Alto
+summary: Custom detections for Palo Alto Networks firewall and GlobalProtect syslogs
+ranges: ["64501-64508", "204200-204215"]
+files: ["204200-paloalto_rules.xml"]
+prerequisites:
+  - kind: other
+    text: Forward Palo Alto syslogs to Wazuh and ensure the paloalto decoder is enabled

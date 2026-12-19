@@ -1,0 +1,35 @@
+<!-- Nessus Custom Ruleset -->
+<group name="nessus,">
+  <rule id="100010" level="3">
+    <decoded_as>json</decoded_as>
+    <description>Vulnerability Detected in Nessus on $(host). Plugin Name: $(plugin_name). </description>
+  </rule>
+
+<!-- Critical Severity Vulnerability detected -->
+  <rule id="100011" level="12">
+    <if_sid>100010</if_sid>
+    <field name="risk_factor">critical</field>
+    <description>Critical Severity Vulnerability Detected on $(host). Plugin Name: $(plugin_name). Solution: $(solution) </description>
+  </rule>
+
+<!-- High Severity Vulnerability detected -->
+  <rule id="100012" level="12">
+    <if_sid>100010</if_sid>
+    <field name="risk_factor">high</field>
+    <description>High Severity Vulnerability Detected on $(host). Plugin Name: $(plugin_name). Solution: $(solution) </description>
+  </rule>
+
+<!-- Medium Severity Vulnerability Detected -->
+  <rule id="100013" level="6">
+    <if_sid>100010</if_sid>
+    <field name="risk_factor">medium</field>
+    <description>Medium Severity Vulnerability Detected on $(host). Plugin Name: $(plugin_name). Solution: $(solution) </description>
+  </rule>
+
+<!-- Low Severity Vulnerability Detected -->
+  <rule id="100014" level="4">
+    <if_sid>100010</if_sid>
+    <field name="risk_factor">low</field>
+    <description>Low Severity Vulnerability Detected on $(host). Plugin Name: $(plugin_name). Solution: $(solution) </description>
+  </rule>
+</group>
