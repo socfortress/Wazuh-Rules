@@ -1,0 +1,13 @@
+id: nessus
+title: Nessus
+summary: Nessus vulnerability findings converted to JSON and ingested by Wazuh
+ranges: ["100010-100014"]
+files: ["100010-nessus_rules.xml"]
+prerequisites:
+  - kind: agent_localfile
+    text: Read the converted Nessus JSON-lines log with log_format json
+    snippet: |
+      <localfile>
+        <log_format>json</log_format>
+        <location>/var/ossec/logs/nessus/nessus.log</location>
+      </localfile>

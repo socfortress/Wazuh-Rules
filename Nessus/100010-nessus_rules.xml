@@ -1,0 +1,38 @@
+<!-- Nessus findings as JSON lines. Parent matches only records that carry a plugin name and a risk factor, so other JSON logs are not alerts. -->
+<group name="nessus,">
+  <rule id="100010" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="plugin_name" type="pcre2">.+\S</field>
+    <field name="risk_factor" type="pcre2">(?i)^(critical|high|medium|low)$</field>
+    <description>Nessus finding on $(host): $(plugin_name) ($(risk_factor)).</description>
+    <group>vulnerability-detector,</group>
+  </rule>
+
+  <rule id="100011" level="12">
+    <if_sid>100010</if_sid>
+    <field name="risk_factor" type="pcre2">(?i)^critical$</field>
+    <description>Nessus critical finding on $(host): $(plugin_name). Solution: $(solution)</description>
+    <group>vulnerability-detector,</group>
+  </rule>
+
+  <rule id="100012" level="10">
+    <if_sid>100010</if_sid>
+    <field name="risk_factor" type="pcre2">(?i)^high$</field>
+    <description>Nessus high finding on $(host): $(plugin_name). Solution: $(solution)</description>
+    <group>vulnerability-detector,</group>
+  </rule>
+
+  <rule id="100013" level="6">
+    <if_sid>100010</if_sid>
+    <field name="risk_factor" type="pcre2">(?i)^medium$</field>
+    <description>Nessus medium finding on $(host): $(plugin_name). Solution: $(solution)</description>
+    <group>vulnerability-detector,</group>
+  </rule>
+
+  <rule id="100014" level="4">
+    <if_sid>100010</if_sid>
+    <field name="risk_factor" type="pcre2">(?i)^low$</field>
+    <description>Nessus low finding on $(host): $(plugin_name). Solution: $(solution)</description>
+    <group>vulnerability-detector,</group>
+  </rule>
+</group>
