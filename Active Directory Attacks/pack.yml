@@ -1,8 +1,8 @@
 id: active-directory-attacks
 title: Active Directory Attacks
-summary: Kerberoasting, AS-REP roasting and DCSync detected from the domain controllers' Security log
+summary: Kerberoasting, AS-REP roasting, DCSync, shadow credentials, resource-based delegation and AdminSDHolder changes detected from the domain controllers' Security log
 ranges: ["202100-202199"]
-files: ["202100-ad_kerberos_dcsync.xml"]
+files: ["202100-ad_kerberos_dcsync.xml", "202110-ad_object_takeover.xml"]
 prerequisites:
   - kind: windows_audit
     rules: ["202100-202102"]
@@ -13,3 +13,6 @@ prerequisites:
   - kind: windows_audit
     rules: ["202104-202105"]
     text: Success auditing of Directory Service Access (4662) on every domain controller, and an audit (SACL) entry on the domain root for the three replication rights
+  - kind: windows_audit
+    rules: ["202110-202114"]
+    text: Success auditing of Directory Service Changes (5136) on every domain controller, and audit (SACL) entries for writes to the watched attributes (README.md lists them; dc_audit_policy.ps1 does not set these)

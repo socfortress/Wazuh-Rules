@@ -1,7 +1,7 @@
 [<img src="../images/logo_orange.svg" align="right" width="100" height="100" />](https://www.socfortress.co/)
 
 # Active Directory Attacks [![Awesome](https://img.shields.io/badge/SOCFortress-Worlds%20First%20Free%20Cloud%20SOC-orange)](https://www.socfortress.co/trial.html)
-> Kerberoasting, AS-REP roasting and DCSync, detected from the domain controllers' Security log.
+> Kerberoasting, AS-REP roasting, DCSync and object takeover, detected from the domain controllers' Security log.
 
 [![MIT License][license-shield]][license-url]
 [![LinkedIn][linkedin-shield]][linkedin-url]
@@ -17,6 +17,11 @@
 | 202103 | 12 | A TGT issued without pre-authentication (4768, pre-auth type 0): AS-REP roasting |
 | 202104 | 14 | Directory replication rights used by an account that isn't a computer (4662): DCSync |
 | 202105 | 3 | The same by Microsoft Entra Connect's `MSOL_` sync account, which replicates by design. Still stored: a stolen `MSOL_` password can DCSync |
+| 202110 | 12 | A key added to `msDS-KeyCredentialLink` (5136) by an account that isn't a computer: shadow credentials |
+| 202111 | 3 | The same by Microsoft Entra Connect's `MSOL_` sync account, which writes back Windows Hello for Business keys |
+| 202112 | 12 | `msDS-AllowedToActOnBehalfOfOtherIdentity` set (5136): resource-based constrained delegation |
+| 202113 | 13 | The permissions of `AdminSDHolder` changed (5136), which are copied to every protected account and group |
+| 202114 | 10 | A service principal name added to a user account (5136): targeted Kerberoasting |
 
 ## Requirements
 
@@ -26,6 +31,19 @@ On every domain controller, audit "Success" for:
 - Kerberos Authentication Service (4768)
 - Directory Service Access (4662), with an audit (SACL) entry on the domain root for the three
   replication rights
+
+202110-202114 also need, on every domain controller, Directory Service Changes (5136), with audit
+(SACL) entries for successful writes to:
+
+| Attribute | Objects | Rules |
+|---|---|---|
+| `msDS-KeyCredentialLink` | users and computers | 202110, 202111 |
+| `msDS-AllowedToActOnBehalfOfOtherIdentity` | computers | 202112 |
+| permissions (Write DACL) | `CN=AdminSDHolder,CN=System` | 202113 |
+| `servicePrincipalName` | users | 202114 |
+
+Without an audit entry on the object, Windows logs no 5136 and these rules stay silent. The script below
+doesn't add these entries.
 
 [`dc_audit_policy.ps1`](dc_audit_policy.ps1) shows what is missing and, with `-Apply`, turns it on.
 On a production domain, set the subcategories in the Default Domain Controllers Policy GPO instead
@@ -41,6 +59,12 @@ The Wazuh agent on each domain controller must collect the Security channel (it 
   the directory with replication rights need a level-3 child of 202104 for their account, like 202105.
   With the Windows Sigma rules installed, 300003 (level 15) takes a replication request first unless the
   account's name starts with `MSOL_`, so such an exception needs a level-3 child of 300003 as well.
+
+- 202110 leaves computer accounts out, because devices register their own keys. A key that a relayed
+  computer account writes to its own object therefore stays on stock 60229 (level 4). AD FS or another
+  product that writes this attribute with a user account needs a level-3 child of 202110, like 202111.
+- 202114 also fires when an administrator sets up a service account. Compare the subject and the time with
+  your change records.
 
 ## Tests
 

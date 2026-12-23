@@ -344,6 +344,58 @@ def windows():
     ]
 
 
+def ds_attribute(attribute, value, dn, object_class, subject="mallory", operation="%%14674"):
+    """5136: a value of a directory object's attribute added (%%14674) or deleted (%%14675)."""
+    return winevt(AUDIT_CHANNEL, 5136, 14081, {
+        "opCorrelationID": "{0b7e1a2c-0000-4000-8000-000000000002}", "appCorrelationID": "-",
+        "subjectUserSid": "S-1-5-21-1-2-3-1120", "subjectUserName": subject, "subjectDomainName": "CONTOSO",
+        "subjectLogonId": "0x5a1c2", "dSName": "contoso.local", "dSType": "%%14676", "objectDN": dn,
+        "objectGUID": "{6b2d4c1e-1f1a-4c3e-9d2b-1a2b3c4d5e70}", "objectClass": object_class,
+        "attributeLDAPDisplayName": attribute, "attributeSyntaxOID": "2.5.5.12", "attributeValue": value,
+        "operationType": operation}, computer="dc01.contoso.local")
+
+
+BOB = "CN=Bob,CN=Users,DC=contoso,DC=local"
+SRV01 = "CN=SRV01,OU=Servers,DC=contoso,DC=local"
+ADMIN_SD_HOLDER = "CN=AdminSDHolder,CN=System,DC=contoso,DC=local"
+KEY_LINK, RBCD = "msDS-KeyCredentialLink", "msDS-AllowedToActOnBehalfOfOtherIdentity"
+KEY = "B:828:00020000200001:" + BOB
+DESCRIPTOR = "O:BAD:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;S-1-5-21-1-2-3-1120)"
+
+
+def object_takeover():
+    return [
+        ("5136 key credential added to a user", ds_attribute(KEY_LINK, KEY, BOB, "user"), "202110", 12,
+         "Key credential added to %s by mallory: possible shadow credentials" % BOB),
+        ("5136 key credential added to a computer by a user", ds_attribute(KEY_LINK, KEY, SRV01, "computer"), "202110", 12),
+        ("5136 key credential added by MSOL_admin (not Entra Connect's)",
+         ds_attribute(KEY_LINK, KEY, BOB, "user", "MSOL_admin"), "202110", 12),
+        ("5136 key credential added by Entra Connect's MSOL_ account",
+         ds_attribute(KEY_LINK, KEY, BOB, "user", "MSOL_1a2b3c4d5e6f"), "202111", 3),
+        ("near miss: 5136 key credential a computer registers for itself",
+         ds_attribute(KEY_LINK, KEY, SRV01, "computer", "SRV01$"), "60229", 4),
+        ("near miss: 5136 key credential removed",
+         ds_attribute(KEY_LINK, KEY, BOB, "user", operation="%%14675"), "60229", 4),
+        ("5136 resource-based delegation set by a user", ds_attribute(RBCD, DESCRIPTOR, SRV01, "computer"), "202112", 12),
+        ("5136 resource-based delegation a computer sets on itself",
+         ds_attribute(RBCD, DESCRIPTOR, SRV01, "computer", "SRV01$"), "202112", 12),
+        ("near miss: 5136 resource-based delegation removed",
+         ds_attribute(RBCD, DESCRIPTOR, SRV01, "computer", operation="%%14675"), "60229", 4),
+        ("5136 AdminSDHolder permissions changed",
+         ds_attribute("nTSecurityDescriptor", DESCRIPTOR, ADMIN_SD_HOLDER, "container"), "202113", 13),
+        ("near miss: 5136 another container's permissions changed",
+         ds_attribute("nTSecurityDescriptor", DESCRIPTOR, "CN=Policies,CN=System,DC=contoso,DC=local", "container"), "60229", 4),
+        ("near miss: 5136 AdminSDHolder description changed",
+         ds_attribute("description", "test", ADMIN_SD_HOLDER, "container"), "60229", 4),
+        ("5136 service principal name added to a user",
+         ds_attribute("servicePrincipalName", "http/fake", BOB, "user"), "202114", 10),
+        ("near miss: 5136 service principal name added to a computer",
+         ds_attribute("servicePrincipalName", "HOST/srv01", SRV01, "computer"), "60229", 4),
+        ("near miss: 5136 service principal name removed from a user",
+         ds_attribute("servicePrincipalName", "http/fake", BOB, "user", operation="%%14675"), "60229", 4),
+    ]
+
+
 def active_directory():
     cases = [
         ("4769 AES ticket from IPv4 (stock 92651, level 0)", tgs("svc_sql", "0x12"), "none", None),
@@ -2075,6 +2127,7 @@ def phases():
     return [
         ("windows", windows()),
         ("active_directory", active_directory()),
+        ("ad_object_takeover", object_takeover()),
         ("aws", aws_main),
         ("aws_console_failures", aws_burst),
         ("aws_denied_sweep", aws_sweep),
@@ -2151,6 +2204,7 @@ def restart(container):
 
 
 RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active Directory Attacks/202100-ad_kerberos_dcsync.xml",
+              "Active Directory Attacks/202110-ad_object_takeover.xml",
               "AWS/202200-amazon_aws_cloudtrail_guardduty.xml", "GitHub/202300-github_audit.xml",
               "GCP/202400-gcp_audit_scc.xml", "Office 365/202500-office365_bec.xml",
               "Microsoft Entra ID/202600-entra_id_risk.xml", "Claude Desktop/202700-claude_desktop.xml",

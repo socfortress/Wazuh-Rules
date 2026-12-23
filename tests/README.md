@@ -7,6 +7,7 @@ manager.
 |---|---|
 | `Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml` | 202000-202005 |
 | `Active Directory Attacks/202100-ad_kerberos_dcsync.xml` | 202100-202105 |
+| `Active Directory Attacks/202110-ad_object_takeover.xml` | 202110-202114 |
 | `AWS/202200-amazon_aws_cloudtrail_guardduty.xml` | 202200-202226 |
 | `GitHub/202300-github_audit.xml` | 202300-202309 |
 | `GCP/202400-gcp_audit_scc.xml` | 202400-202434 |
