@@ -86,6 +86,7 @@ Below are the current rules and integrations currently contained within this rep
 * [Active Directory Attacks](https://github.com/socfortress/Wazuh-Rules/tree/main/Active%20Directory%20Attacks) (Kerberoasting, AS-REP roasting, DCSync)
 * [AWS](https://github.com/socfortress/Wazuh-Rules/tree/main/AWS) (CloudTrail, GuardDuty, Security Hub)
 * [Google Cloud](https://github.com/socfortress/Wazuh-Rules/tree/main/GCP) (Cloud Audit Logs, Security Command Center)
+* [Google Workspace](https://github.com/socfortress/Wazuh-Rules/tree/main/Google%20Workspace) (Login, Admin and OAuth Token audit logs; K-12 starter kit)
 * [GitHub](https://github.com/socfortress/Wazuh-Rules/tree/main/GitHub) (organisation audit log)
 * [Microsoft Defender](https://github.com/socfortress/Wazuh-Rules/tree/main/Office%20Defender)
 * [Sophos](https://github.com/socfortress/Wazuh-Rules/tree/main/Sophos)
