@@ -83,7 +83,7 @@ Below are the current rules and integrations currently contained within this rep
 * [Sysmon for Linux](https://github.com/socfortress/Wazuh-Rules/tree/main/Sysmon%20Linux)
 * [Office365](https://github.com/socfortress/Wazuh-Rules/tree/main/Office%20365)
 * [Microsoft Entra ID](https://github.com/socfortress/Wazuh-Rules/tree/main/Microsoft%20Entra%20ID) (Identity Protection risk detections)
-* [Active Directory Attacks](https://github.com/socfortress/Wazuh-Rules/tree/main/Active%20Directory%20Attacks) (Kerberoasting, AS-REP roasting, DCSync)
+* [Active Directory Attacks](https://github.com/socfortress/Wazuh-Rules/tree/main/Active%20Directory%20Attacks) (Kerberoasting, AS-REP roasting, DCSync, shadow credentials, RBCD, AdminSDHolder)
 * [AWS](https://github.com/socfortress/Wazuh-Rules/tree/main/AWS) (CloudTrail, GuardDuty, Security Hub)
 * [Google Cloud](https://github.com/socfortress/Wazuh-Rules/tree/main/GCP) (Cloud Audit Logs, Security Command Center)
 * [GitHub](https://github.com/socfortress/Wazuh-Rules/tree/main/GitHub) (organisation audit log)

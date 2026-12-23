@@ -1,0 +1,88 @@
+<!--
+  Active Directory object takeover from the domain controllers' Security log (202110-202114):
+  shadow credentials, resource-based constrained delegation, AdminSDHolder and targeted Kerberoasting.
+
+  All read event 5136 (a directory object was modified). It needs, on every domain controller,
+  "Audit Directory Service Changes" (Success), and an audit (SACL) entry for writes to the
+  attributes below on the objects to watch. See README.md.
+
+  Storage: stock rule 60229 already stores every 5136 at level 4. These rules hang under it and
+  raise the ones that matter, so they store nothing new.
+
+  Windows logs a changed value as two events, "Value Deleted" (%%14675) and "Value Added"
+  (%%14674). Only the added value is read, so one change is one alert, and removing a value,
+  which is how these are cleaned up, is none.
+-->
+<group name="windows,active_directory,">
+
+  <!-- Shadow credentials: a key written to another account's msDS-KeyCredentialLink lets the writer
+       sign in as that account (Whisker, pyWhisker, Certipy). Computer accounts (ending in $) are
+       left out: a device registers its own Windows Hello or device key here. -->
+  <rule id="202110" level="12">
+    <if_sid>60229</if_sid>
+    <field name="win.eventdata.attributeLDAPDisplayName" type="pcre2">(?i)^msDS-KeyCredentialLink$</field>
+    <field name="win.eventdata.operationType">^%%14674$</field>
+    <field name="win.eventdata.subjectUserName" type="pcre2" negate="yes">\$$</field>
+    <description>Key credential added to $(win.eventdata.objectDN) by $(win.eventdata.subjectUserName): possible shadow credentials</description>
+    <mitre>
+      <id>T1556</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Microsoft Entra Connect writes back Windows Hello for Business keys with its MSOL_<id> account;
+       that is expected. Kept at level 3, like 202105. -->
+  <rule id="202111" level="3">
+    <if_sid>202110</if_sid>
+    <field name="win.eventdata.subjectUserName" type="pcre2">(?i)^MSOL_[0-9a-f]+$</field>
+    <description>Key credential added to $(win.eventdata.objectDN) by the Entra Connect sync account $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1556</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Resource-based constrained delegation: whoever is named in this attribute can act as any user
+       towards the object. Computer accounts are not left out: a relayed computer account writes it
+       to its own object. -->
+  <rule id="202112" level="12">
+    <if_sid>60229</if_sid>
+    <field name="win.eventdata.attributeLDAPDisplayName" type="pcre2">(?i)^msDS-AllowedToActOnBehalfOfOtherIdentity$</field>
+    <field name="win.eventdata.operationType">^%%14674$</field>
+    <description>Resource-based constrained delegation set on $(win.eventdata.objectDN) by $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- AdminSDHolder: its permissions are copied to every protected account and group (Domain Admins
+       and others) about once an hour, so a right added here comes back after it is removed there. -->
+  <rule id="202113" level="13">
+    <if_sid>60229</if_sid>
+    <field name="win.eventdata.attributeLDAPDisplayName" type="pcre2">(?i)^nTSecurityDescriptor$</field>
+    <field name="win.eventdata.objectDN" type="pcre2">(?i)^CN=AdminSDHolder,CN=System,DC=</field>
+    <field name="win.eventdata.operationType">^%%14674$</field>
+    <description>AdminSDHolder permissions changed by $(win.eventdata.subjectUserName): possible persistence on protected accounts</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+  <!-- Targeted Kerberoasting: a service principal name given to a user account makes its password
+       hash requestable as a service ticket. Administrators also do this for new service accounts, so
+       it is level 10. Computers and managed service accounts have other object classes. -->
+  <rule id="202114" level="10">
+    <if_sid>60229</if_sid>
+    <field name="win.eventdata.attributeLDAPDisplayName" type="pcre2">(?i)^servicePrincipalName$</field>
+    <field name="win.eventdata.objectClass" type="pcre2">(?i)^user$</field>
+    <field name="win.eventdata.operationType">^%%14674$</field>
+    <description>Service principal name $(win.eventdata.attributeValue) added to the user $(win.eventdata.objectDN) by $(win.eventdata.subjectUserName): possible targeted Kerberoasting</description>
+    <mitre>
+      <id>T1558.003</id>
+    </mitre>
+    <options>no_full_log</options>
+  </rule>
+
+</group>
