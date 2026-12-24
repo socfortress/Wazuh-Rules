@@ -354,7 +354,8 @@ def active_directory():
         ("near miss: 4769 RC4 for krbtgt", tgs("krbtgt", "0x17", ip="::1"), "none", None),
     ]
     for i, svc in enumerate(["svc_sql", "svc_backup", "svc_web", "svc_sccm"]):
-        cases.append(("Kerberoasting burst %d/4" % (i + 1), tgs(svc, "0x17", ip="::ffff:10.0.5.99"),
+        step = tgs(svc, "0x17", ip="::ffff:10.0.5.99")
+        cases.append(("Kerberoasting burst %d/4" % (i + 1), after(step) if i == 3 else step,
                       "202102" if i == 3 else "202101", 12 if i == 3 else 10))
     cases += [
         ("4768 without pre-authentication (AS-REP roasting)", tgt("legacy_app", "0"), "202103", 12),
