@@ -317,8 +317,8 @@ def gws_admin(ename, method, etype, params, principal="it.tech2@ridgeview.k12.ex
 
 
 def gws_grant(scopes, principal="s240121@students.ridgeview.k12.example", method="GetToken",
-              app="Homework Helper Pro"):
-    return gws("oauth2.googleapis.com", "google.identity.oauth2." + method, "auth", "authorize",
+              app="Homework Helper Pro", ename="authorize"):
+    return gws("oauth2.googleapis.com", "google.identity.oauth2." + method, "auth", ename,
                [gws_p("app_name", app), gws_p("client_id", "830119547723.apps.googleusercontent.com"),
                 gws_p("client_type", "WEB"), gws_p("scope", scopes)], principal, "198.51.100.31", severity="INFO",
                log="activity")
@@ -633,7 +633,7 @@ def google_workspace():
         ("suspicious sign-in succeeded", gws_success("payroll.clerk@ridgeview.k12.example", "203.0.113.145", suspicious=True), "202804", 10),
         ("Google blocked a suspicious sign-in", gws_warning("suspicious_login", "suspiciousLogin"), "202805", 12),
         ("Google blocked a less secure app sign-in", gws_warning("suspicious_login_less_secure_app", "suspiciousLoginLessSecureApp"), "202805", 12),
-        ("government-backed attack warning", gws_warning("gov_attack_warning", "govAttackWarning"), "202806", 13),
+        ("government-backed attack warning", gws_login("gov_attack_warning", "govAttackWarning", etype="attack_warning", params=[], status=True), "202806", 13),
         ("account suspended: leaked password", gws_warning("account_disabled_password_leak", "accountDisabledPasswordLeak"), "202807", 13),
         ("account suspended: hijacked", gws_warning("account_disabled_hijacked", "accountDisabledHijacked"), "202807", 13),
         ("2-Step Verification turned off", gws_login("2sv_disable", "2svDisable", etype="2sv_change", params=[], status=True), "202808", 10),
@@ -649,7 +649,9 @@ def google_workspace():
         ("app given Gmail and Drive access", gws_grant(GMAIL_DRIVE), "202830", 8),
         ("app given Gmail send access", gws_grant(["https://www.googleapis.com/auth/gmail.send"], "s240122@students.ridgeview.k12.example"), "202830", 8),
         ("near miss: app given its own files only (drive.file)", gws_grant(["https://www.googleapis.com/auth/drive.file", "openid"], app="Kami for Google Drive"), "202800", 3),
-        ("near miss: Gmail access denied", gws_grant(GMAIL_DRIVE, method="Deny"), "202800", 3),
+        ("app given Gmail and Drive access, logged as Request", gws_grant(GMAIL_DRIVE, "s240123@students.ridgeview.k12.example", method="Request"), "202830", 8),
+        ("near miss: Gmail access asked for, not given", gws_grant(GMAIL_DRIVE, method="Request", ename="request"), "202800", 3),
+        ("near miss: Gmail access denied", gws_grant(GMAIL_DRIVE, method="Deny", ename="deny"), "202800", 3),
         ("control: Google Cloud firewall open to the internet stays 202408", gcp("v1.compute.firewalls.insert", "compute.googleapis.com", "projects/acme-prod/global/firewalls/allow-ssh", request={"name": "allow-ssh", "sourceRanges": ["0.0.0.0/0"]}), "202408", 12),
         ("control: other Cloud Audit Log stays 65042", gcp("google.cloud.resourcemanager.v3.Projects.GetProject"), "65042", 3),
     ]

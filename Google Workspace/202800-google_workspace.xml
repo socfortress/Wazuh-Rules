@@ -9,8 +9,9 @@
   Every Workspace audit log carries protoPayload.metadata with the Admin console's own event: an
   "event" list of {eventType, eventName, parameter[]} objects. Wazuh keeps a list of objects as one
   JSON string, so these rules match event and parameter names inside gcp.protoPayload.metadata.event.
-  Wazuh does not keep key order inside a list item when it matches, so a pattern that ties a
-  parameter's name to its value uses lookaheads.
+  That string is pretty-printed (new lines, and a tab after each colon), so every pattern allows
+  white space there. Google does not keep one key order inside a list item (Wazuh keeps the order it
+  gets), so a pattern that ties a parameter's name to its value uses lookaheads.
 
   The event and parameter names come from Google's Login, Admin and OAuth Token audit references
   and its published Cloud Logging samples. They have not yet been checked against a live tenant.
@@ -250,14 +251,17 @@
 
   <!-- A user let an app read or send their Gmail, or read all their Drive files. The narrow
        drive.file scope (files the app made or was handed) is left out.
+       Google's OAuth Token reference calls the grant "authorize". Its "request" event (access asked
+       for, not given: a student asking for an app the admin has to approve), "deny" and "revoke"
+       list the same scopes, so this rule needs the event name as well as a mail or Drive scope.
        In Cloud Logging the OAuth Token stream (oauth2.googleapis.com) has the methods Request,
-       GetToken, Deny and RevokeToken, and Google does not say which carries the Admin console's
-       authorize event. This rule takes every method but Deny and RevokeToken, and needs a mail or
-       Drive scope in the event. -->
+       GetToken, Deny and RevokeToken, and Google does not say which carries the authorize event, so
+       this rule takes it from every method but Deny and RevokeToken. -->
   <rule id="202830" level="8">
     <if_sid>202800</if_sid>
     <field name="gcp.protoPayload.serviceName">^oauth2.googleapis.com$</field>
     <field name="gcp.protoPayload.methodName" type="pcre2">^(?!google\.identity\.oauth2\.(Deny|RevokeToken)$)</field>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"authorize"</field>
     <field name="gcp.protoPayload.metadata.event" type="pcre2">"https://(mail\.google\.com/|www\.googleapis\.com/auth/(gmail\.(readonly|modify|send|compose|insert|settings\.sharing)|drive|drive\.readonly))"</field>
     <description>Google Workspace: $(gcp.protoPayload.authenticationInfo.principalEmail) gave an app access to their Gmail or all of their Drive</description>
     <options>no_full_log</options>
