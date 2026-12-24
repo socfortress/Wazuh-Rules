@@ -1,4 +1,4 @@
-# Rule tests (202000-202799, 203000-203399, 204000-204118, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, YARA, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
+# Rule tests (202000-202899, 203000-203399, 204000-204118, 300001-300007, MISP, OpenCTI, AbuseIPDB, Defender for Endpoint, YARA, Sysmon config reload, Sysmon Events 6, 16-25 and 29, Event 7 exclusions, PowerShell 100550, CDB lists)
 
 Tests for these rule files in a throwaway local `wazuh/wazuh-manager` container. Nothing touches a live
 manager.
@@ -10,6 +10,7 @@ manager.
 | `AWS/202200-amazon_aws_cloudtrail_guardduty.xml` | 202200-202226 |
 | `GitHub/202300-github_audit.xml` | 202300-202309 |
 | `GCP/202400-gcp_audit_scc.xml` | 202400-202434 |
+| `Google Workspace/202800-google_workspace.xml` | 202800-202831 |
 | `Office 365/202500-office365_bec.xml` | 202500-202542 |
 | `Microsoft Entra ID/202600-entra_id_risk.xml` | 202600-202604 |
 | `Claude Desktop/202700-claude_desktop.xml` | 202700-202717 |

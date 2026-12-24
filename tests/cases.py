@@ -260,6 +260,70 @@ def scc(cls, severity, state="ACTIVE", mute="UNMUTED", category="PUBLIC_BUCKET_A
     return line("gcp-pubsub", {"integration": "gcp", "gcp": g})
 
 
+GWS_ORG = "organizations/482910337165"
+
+
+def gws(service, method, etype, ename, params=(), principal="jmartinez@ridgeview.k12.example", ip="198.51.100.30",
+        severity="NOTICE", log="data_access", status=None):
+    """A Google Workspace audit log as gcp-pubsub delivers it (Google's Cloud Logging Workspace samples' shape)."""
+    n = nxt()
+    event = {"eventType": etype, "eventName": ename, "parameter": list(params)}
+    if status is not None:
+        event["status"] = {"success": status}
+    p = {"@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+         "authenticationInfo": {"principalEmail": principal} if principal else {},
+         "requestMetadata": {"callerIp": ip, "requestAttributes": {}, "destinationAttributes": {}},
+         "serviceName": service, "methodName": method, "resourceName": GWS_ORG,
+         "metadata": {"@type": "type.googleapis.com/ccc_hosted_reporting.ActivityProto",
+                      "activityId": {"timeUsec": "1796378400%06d" % n, "uniqQualifier": str(5000000 + n)},
+                      "event": [event]}}
+    g = {"protoPayload": p, "insertId": "gws-%06d" % n,
+         "resource": {"type": "audited_resource", "labels": {"service": service, "method": method}},
+         "timestamp": "2026-12-02T10:00:%02dZ" % (n % 60), "severity": severity,
+         "logName": "%s/logs/cloudaudit.googleapis.com%%2F%s" % (GWS_ORG, log)}
+    return line("gcp-pubsub", {"integration": "gcp", "gcp": g})
+
+
+def gws_p(name, value):
+    if isinstance(value, bool):
+        return {"type": "TYPE_BOOL", "label": "LABEL_OPTIONAL", "name": name, "boolValue": value}
+    if isinstance(value, list):
+        return {"type": "TYPE_STRING", "label": "LABEL_REPEATED", "name": name, "multiStrValue": value}
+    return {"type": "TYPE_STRING", "label": "LABEL_OPTIONAL", "name": name, "value": value}
+
+
+def gws_login(ename, method, principal="jmartinez@ridgeview.k12.example", ip="198.51.100.30", etype="login",
+              params=None, status=None):
+    if params is None:
+        params = [gws_p("login_type", "google_password"), gws_p("login_challenge_method", ["password"])]
+    return gws("login.googleapis.com", "google.login.LoginService." + method, etype, ename, params, principal, ip,
+               status=status)
+
+
+def gws_success(principal="jmartinez@ridgeview.k12.example", ip="198.51.100.30", suspicious=False):
+    return gws_login("login_success", "loginSuccess", principal, ip, status=True,
+                     params=[gws_p("login_type", "google_password"), gws_p("login_challenge_method", ["password"]),
+                             gws_p("is_suspicious", suspicious)])
+
+
+def gws_warning(ename, method, affected="kpatel@ridgeview.k12.example"):
+    return gws_login(ename, method, None, "203.0.113.201", "account_warning",
+                     [gws_p("affected_email_address", affected)], status=True)
+
+
+def gws_admin(ename, method, etype, params, principal="it.tech2@ridgeview.k12.example"):
+    return gws("admin.googleapis.com", "google.admin.AdminService." + method, etype, ename, params, principal,
+               "203.0.113.145", log="activity")
+
+
+def gws_grant(scopes, principal="s240121@students.ridgeview.k12.example", method="GetToken",
+              app="Homework Helper Pro", ename="authorize"):
+    return gws("oauth2.googleapis.com", "google.identity.oauth2." + method, "auth", ename,
+               [gws_p("app_name", app), gws_p("client_id", "830119547723.apps.googleusercontent.com"),
+                gws_p("client_type", "WEB"), gws_p("scope", scopes)], principal, "198.51.100.31", severity="INFO",
+               log="activity")
+
+
 def dns_servfail():
     n = nxt()
     g = {"insertId": "dns-%06d" % n, "logName": "projects/acme-prod/logs/dns.googleapis.com%2Fdns_queries",
@@ -557,6 +621,97 @@ def gcp_cases():
         ("VPC network deleted", gcp("v1.compute.networks.delete", "compute.googleapis.com", "projects/acme-prod/global/networks/prod"), "202432", 12),
         ("VPC route deleted", gcp("v1.compute.routes.delete", "compute.googleapis.com", "projects/acme-prod/global/routes/r1"), "202433", 7),
     ]
+
+
+GMAIL_DRIVE = ["https://mail.google.com/", "https://www.googleapis.com/auth/drive.readonly", "openid", "email"]
+
+
+def google_workspace():
+    return [
+        ("sign-out stays on the Workspace activity rule", gws_login("logout", "logout", params=[gws_p("login_type", "google_password")]), "202800", 3),
+        ("near miss: ordinary sign-in", gws_success(), "202800", 3),
+        ("failed sign-in", gws_login("login_failure", "loginFailure"), "202801", 5),
+        ("suspicious sign-in succeeded", gws_success("payroll.clerk@ridgeview.k12.example", "203.0.113.145", suspicious=True), "202804", 10),
+        ("Google blocked a suspicious sign-in", gws_warning("suspicious_login", "suspiciousLogin"), "202805", 12),
+        ("Google blocked a less secure app sign-in", gws_warning("suspicious_login_less_secure_app", "suspiciousLoginLessSecureApp"), "202805", 12),
+        ("government-backed attack warning", gws_login("gov_attack_warning", "govAttackWarning", etype="attack_warning", params=[], status=True), "202806", 13),
+        ("account suspended: leaked password", gws_warning("account_disabled_password_leak", "accountDisabledPasswordLeak"), "202807", 13),
+        ("account suspended: hijacked", gws_warning("account_disabled_hijacked", "accountDisabledHijacked"), "202807", 13),
+        ("2-Step Verification turned off", gws_login("2sv_disable", "2svDisable", etype="2sv_change", params=[], status=True), "202808", 10),
+        ("mail forwarded out of the domain", gws_login("email_forwarding_out_of_domain", "emailForwardingOutOfDomain", etype="email_forwarding_change", params=[gws_p("email_forwarding_destination_address", "someone@gmail.com")], status=True), "202810", 12),
+        ("admin role assigned", gws_admin("ASSIGN_ROLE", "assignRole", "DELEGATED_ADMIN_SETTINGS", [gws_p("ROLE_NAME", "_USER_MANAGEMENT_ADMIN_ROLE"), gws_p("USER_EMAIL", "helpdesk@ridgeview.k12.example")]), "202820", 12),
+        ("super admin role assigned", gws_admin("ASSIGN_ROLE", "assignRole", "DELEGATED_ADMIN_SETTINGS", [gws_p("USER_EMAIL", "helpdesk.svc@ridgeview.k12.example"), gws_p("ROLE_NAME", "_SEED_ADMIN_ROLE")]), "202821", 14),
+        ("super admin rights granted", gws_admin("GRANT_ADMIN_PRIVILEGE", "grantAdminPrivilege", "USER_SETTINGS", [gws_p("USER_EMAIL", "helpdesk.svc@ridgeview.k12.example")]), "202826", 14),
+        ("2SV enforcement turned off", gws_admin("ENFORCE_STRONG_AUTHENTICATION", "enforceStrongAuthentication", "SECURITY_SETTINGS", [gws_p("ORG_UNIT_NAME", "Ridgeview ISD/Students"), gws_p("NEW_VALUE", "false"), gws_p("OLD_VALUE", "true")]), "202822", 13),
+        ("near miss: 2SV enforcement turned on", gws_admin("ENFORCE_STRONG_AUTHENTICATION", "enforceStrongAuthentication", "SECURITY_SETTINGS", [gws_p("ORG_UNIT_NAME", "Ridgeview ISD/Staff"), gws_p("NEW_VALUE", "true"), gws_p("OLD_VALUE", "false")]), "202800", 3),
+        ("user data transfer started", gws_admin("CREATE_DATA_TRANSFER_REQUEST", "createDataTransferRequest", "USER_SETTINGS", [gws_p("USER_EMAIL", "it.director@ridgeview.k12.example")]), "202823", 8),
+        ("user deleted", gws_admin("DELETE_USER", "deleteUser", "USER_SETTINGS", [gws_p("USER_EMAIL", "s240101@students.ridgeview.k12.example")]), "202824", 5),
+        ("near miss: student password reset by a teacher", gws_admin("CHANGE_PASSWORD", "changePassword", "USER_SETTINGS", [gws_p("USER_EMAIL", "s240104@students.ridgeview.k12.example")], "kpatel@ridgeview.k12.example"), "202800", 3),
+        ("app given Gmail and Drive access", gws_grant(GMAIL_DRIVE), "202830", 8),
+        ("app given Gmail send access", gws_grant(["https://www.googleapis.com/auth/gmail.send"], "s240122@students.ridgeview.k12.example"), "202830", 8),
+        ("near miss: app given its own files only (drive.file)", gws_grant(["https://www.googleapis.com/auth/drive.file", "openid"], app="Kami for Google Drive"), "202800", 3),
+        ("app given Gmail and Drive access, logged as Request", gws_grant(GMAIL_DRIVE, "s240123@students.ridgeview.k12.example", method="Request"), "202830", 8),
+        ("near miss: Gmail access asked for, not given", gws_grant(GMAIL_DRIVE, method="Request", ename="request"), "202800", 3),
+        ("near miss: Gmail access denied", gws_grant(GMAIL_DRIVE, method="Deny", ename="deny"), "202800", 3),
+        ("control: Google Cloud firewall open to the internet stays 202408", gcp("v1.compute.firewalls.insert", "compute.googleapis.com", "projects/acme-prod/global/firewalls/allow-ssh", request={"name": "allow-ssh", "sourceRanges": ["0.0.0.0/0"]}), "202408", 12),
+        ("control: other Cloud Audit Log stays 65042", gcp("google.cloud.resourcemanager.v3.Projects.GetProject"), "65042", 3),
+    ]
+
+
+def google_workspace_bruteforce():
+    """10 failed sign-ins for one account (202802); the same account's failures don't make a spray."""
+    def step(i):
+        s = gws_login("login_failure", "loginFailure", "dwilliams@ridgeview.k12.example", "203.0.113.77")
+        return after(s) if i == 9 else s
+    return [("failed sign-in %2d/10 for one teacher" % (i + 1), step(i),
+             "202802" if i == 9 else "202801", 10 if i == 9 else 5) for i in range(10)]
+
+
+def google_workspace_spray():
+    """15 failed sign-ins from one address across 15 student accounts (202803); failures from other addresses don't
+    count."""
+    cases = [("near miss: failed sign-in from another address %d/3" % (i + 1),
+              gws_login("login_failure", "loginFailure", "s2402%02d@students.ridgeview.k12.example" % i, "198.51.100.%d" % (50 + i)),
+              "202801", 5) for i in range(3)]
+    def step(i):
+        s = gws_login("login_failure", "loginFailure", "s2401%02d@students.ridgeview.k12.example" % i, "203.0.113.77")
+        return after(s) if i == 14 else s
+    cases += [("spray %2d/15" % (i + 1), step(i),
+               "202803" if i == 14 else "202801", 12 if i == 14 else 5) for i in range(15)]
+    return cases
+
+
+def google_workspace_takeover():
+    """A suspicious sign-in, then 2-Step Verification turned off on that account (202809); on another account the
+    second step stays 202808."""
+    clerk = "payroll.clerk@ridgeview.k12.example"
+    return [
+        ("suspicious sign-in succeeded", gws_success(clerk, "203.0.113.145", suspicious=True), "202804", 10),
+        ("then 2-Step Verification turned off on the same account",
+         after(gws_login("2sv_disable", "2svDisable", clerk, "203.0.113.145", "2sv_change", [], True)), "202809", 14),
+        ("near miss: 2-Step Verification turned off on another account",
+         after(gws_login("2sv_disable", "2svDisable", "rnguyen@ridgeview.k12.example", "198.51.100.33", "2sv_change", [],
+                         True)), "202808", 10),
+    ]
+
+
+def google_workspace_mass_delete():
+    """10 users deleted by one admin in 10 minutes (202825)."""
+    def step(i):
+        s = gws_admin("DELETE_USER", "deleteUser", "USER_SETTINGS",
+                      [gws_p("USER_EMAIL", "s2405%02d@students.ridgeview.k12.example" % i)])
+        return after(s) if i == 9 else s
+    return [("user deleted %2d/10" % (i + 1), step(i),
+             "202825" if i == 9 else "202824", 12 if i == 9 else 5) for i in range(10)]
+
+
+def google_workspace_consent_wave():
+    """10 users giving apps Gmail or Drive access within 30 minutes (202831)."""
+    def step(i):
+        s = gws_grant(GMAIL_DRIVE, "s2403%02d@students.ridgeview.k12.example" % i)
+        return after(s) if i == 9 else s
+    return [("Gmail and Drive grant %2d/10" % (i + 1), step(i),
+             "202831" if i == 9 else "202830", 12 if i == 9 else 8) for i in range(10)]
 
 
 def office365():
@@ -2083,6 +2238,12 @@ def phases():
         ("github", gh_main),
         ("github_bulk_clone", gh_clones),
         ("gcp", gcp_cases()),
+        ("google_workspace", google_workspace()),
+        ("google_workspace_bruteforce", google_workspace_bruteforce()),
+        ("google_workspace_spray", google_workspace_spray()),
+        ("google_workspace_takeover", google_workspace_takeover()),
+        ("google_workspace_mass_delete", google_workspace_mass_delete()),
+        ("google_workspace_consent_wave", google_workspace_consent_wave()),
         ("office365", office365()),
         ("entra", entra()),
         ("claude_desktop", claude()),
@@ -2153,7 +2314,8 @@ def restart(container):
 
 RULE_FILES = ["Windows_Sysmon/202000-sysmon_lsass_dump_injection.xml", "Active Directory Attacks/202100-ad_kerberos_dcsync.xml",
               "AWS/202200-amazon_aws_cloudtrail_guardduty.xml", "GitHub/202300-github_audit.xml",
-              "GCP/202400-gcp_audit_scc.xml", "Office 365/202500-office365_bec.xml",
+              "GCP/202400-gcp_audit_scc.xml", "Google Workspace/202800-google_workspace.xml",
+              "Office 365/202500-office365_bec.xml",
               "Microsoft Entra ID/202600-entra_id_risk.xml", "Claude Desktop/202700-claude_desktop.xml",
               "Windows_Sysmon/128101-MITRE_TECHNIQUES_FROM_SYSMON_EVENT29.xml", "MISP/100620-misp.xml",
               "Endpoint Threats/203000-endpoint_threats_windows.xml", "Endpoint Threats/203300-endpoint_threats_linux.xml",

@@ -1,0 +1,288 @@
+<!--
+  Google Workspace: account takeover, admin changes and risky app grants (202800-202899)
+
+  These rules are for Workspace audit logs read by Wazuh's built-in gcp-pubsub module. Workspace
+  writes them to Cloud Logging when "Share data with Google Cloud services" is on in the Admin
+  console (Account > Account settings > Legal and compliance); a log sink routes them to the
+  Pub/Sub topic the module reads. See README.md.
+
+  Every Workspace audit log carries protoPayload.metadata with the Admin console's own event: an
+  "event" list of {eventType, eventName, parameter[]} objects. Wazuh keeps a list of objects as one
+  JSON string, so these rules match event and parameter names inside gcp.protoPayload.metadata.event.
+  That string is pretty-printed (new lines, and a tab after each colon), so every pattern allows
+  white space there. Google does not keep one key order inside a list item (Wazuh keeps the order it
+  gets), so a pattern that ties a parameter's name to its value uses lookaheads.
+
+  The event and parameter names come from Google's Login, Admin and OAuth Token audit references
+  and its published Cloud Logging samples. They have not yet been checked against a live tenant.
+
+  Each rule is a child of the stock gcp rule a Workspace event ends on (65039-65042, by severity),
+  through 202800, so Wazuh's own alerts for every other Cloud Logging event are unchanged.
+
+  Created by SOCFortress. https://www.socfortress.co info@socfortress.co
+-->
+<group name="gcp,google_workspace,">
+
+  <!-- Any Workspace audit event (Login, Admin, OAuth Token, Groups, SAML). Level 3, as Wazuh's
+       own rule for it; the other rules are its children. -->
+  <rule id="202800" level="3">
+    <if_sid>65039, 65040, 65041, 65042</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"[^"]+"</field>
+    <description>Google Workspace: $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_activity,</group>
+  </rule>
+
+  <!-- ===================================================================================== -->
+  <!-- Login audit: sign-ins, Google's own account warnings, 2-Step Verification             -->
+  <!-- ===================================================================================== -->
+
+  <rule id="202801" level="5">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"login_failure"</field>
+    <description>Google Workspace: failed sign-in for $(gcp.protoPayload.authenticationInfo.principalEmail) from $(gcp.protoPayload.requestMetadata.callerIp)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,authentication_failed,</group>
+  </rule>
+
+  <!-- Brute force: one account, many failures. -->
+  <rule id="202802" level="10" frequency="10" timeframe="300">
+    <if_matched_sid>202801</if_matched_sid>
+    <same_field>gcp.protoPayload.authenticationInfo.principalEmail</same_field>
+    <description>Google Workspace: 10 failed sign-ins in 5 minutes for $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,authentication_failures,</group>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Password spray: one address, many accounts. Student accounts with guessable passwords are
+       the usual target. Wazuh cannot count distinct values; different_field counts the earlier
+       failures for an account other than the current one, so one account retried never fires. -->
+  <rule id="202803" level="12" frequency="15" timeframe="600">
+    <if_matched_sid>202801</if_matched_sid>
+    <same_field>gcp.protoPayload.requestMetadata.callerIp</same_field>
+    <different_field>gcp.protoPayload.authenticationInfo.principalEmail</different_field>
+    <description>Google Workspace: password spray from $(gcp.protoPayload.requestMetadata.callerIp), failed sign-ins across many accounts</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,authentication_failures,</group>
+    <mitre>
+      <id>T1110.003</id>
+    </mitre>
+  </rule>
+
+  <!-- A sign-in that worked but that Google marked suspicious. -->
+  <rule id="202804" level="10">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"login_success"</field>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">\{(?=[^{}]*"name":\s*"is_suspicious")(?=[^{}]*"boolValue":\s*true)[^{}]*\}</field>
+    <description>Google Workspace: suspicious sign-in succeeded for $(gcp.protoPayload.authenticationInfo.principalEmail) from $(gcp.protoPayload.requestMetadata.callerIp)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,</group>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <!-- Google blocked a sign-in it judged suspicious (password right, sign-in wrong). -->
+  <rule id="202805" level="12">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"(suspicious_login|suspicious_login_less_secure_app|suspicious_programmatic_login)"</field>
+    <description>Google Workspace: Google blocked a suspicious sign-in from $(gcp.protoPayload.requestMetadata.callerIp)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,</group>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <rule id="202806" level="13">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"gov_attack_warning"</field>
+    <description>Google Workspace: Google warned of a government-backed attack on an account</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,</group>
+    <mitre>
+      <id>T1566</id>
+    </mitre>
+  </rule>
+
+  <!-- Google suspended an account itself: its password was found leaked, or it was hijacked. -->
+  <rule id="202807" level="13">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"(account_disabled_password_leak|account_disabled_hijacked)"</field>
+    <description>Google Workspace: Google suspended an account for a leaked password or a hijacking</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,</group>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+  </rule>
+
+  <!-- 2-Step Verification turned off: often the first thing done after a takeover. -->
+  <rule id="202808" level="10">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"2sv_disable"</field>
+    <description>Google Workspace: 2-Step Verification turned off for $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,</group>
+    <mitre>
+      <id>T1556.006</id>
+    </mitre>
+  </rule>
+
+  <!-- Takeover chain: a suspicious sign-in, then 2-Step Verification turned off on the same
+       account within an hour. -->
+  <rule id="202809" level="14" frequency="2" timeframe="3600">
+    <if_sid>202808</if_sid>
+    <if_matched_sid>202804</if_matched_sid>
+    <same_field>gcp.protoPayload.authenticationInfo.principalEmail</same_field>
+    <description>Google Workspace: likely account takeover, suspicious sign-in then 2-Step Verification turned off for $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,</group>
+    <mitre>
+      <id>T1078.004</id>
+      <id>T1556.006</id>
+    </mitre>
+  </rule>
+
+  <!-- Mail forwarded outside the district: business office and payroll staff are the target
+       of payment-redirect fraud. -->
+  <rule id="202810" level="12">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"email_forwarding_out_of_domain"</field>
+    <description>Google Workspace: mail forwarding to an outside address set up by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_login,</group>
+    <mitre>
+      <id>T1114.003</id>
+    </mitre>
+  </rule>
+
+  <!-- ===================================================================================== -->
+  <!-- Admin audit: roles, security settings, accounts                                       -->
+  <!-- ===================================================================================== -->
+
+  <!-- An admin role given to a user. -->
+  <rule id="202820" level="12">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"ASSIGN_ROLE"</field>
+    <description>Google Workspace: admin role assigned by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_admin,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Super admin: the role assigned is _SEED_ADMIN_ROLE (Google's name for super admin). -->
+  <rule id="202821" level="14">
+    <if_sid>202820</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">\{(?=[^{}]*"name":\s*"ROLE_NAME")(?=[^{}]*"value":\s*"_SEED_ADMIN_ROLE")[^{}]*\}</field>
+    <description>Google Workspace: super admin role assigned by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_admin,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- Super admin rights granted to a user directly. -->
+  <rule id="202826" level="14">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"GRANT_ADMIN_PRIVILEGE"</field>
+    <description>Google Workspace: super admin rights granted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_admin,</group>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+  <!-- 2-Step Verification enforcement turned off for an org unit or the whole domain. -->
+  <rule id="202822" level="13">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"ENFORCE_STRONG_AUTHENTICATION"</field>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">(?i)\{(?=[^{}]*"name":\s*"NEW_VALUE")(?=[^{}]*"value":\s*"false")[^{}]*\}</field>
+    <description>Google Workspace: 2-Step Verification enforcement turned off by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_admin,</group>
+    <mitre>
+      <id>T1556.006</id>
+    </mitre>
+  </rule>
+
+  <!-- A user's Drive and other data transferred to another owner. -->
+  <rule id="202823" level="8">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"CREATE_DATA_TRANSFER_REQUEST"</field>
+    <description>Google Workspace: user data transfer started by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_admin,</group>
+    <mitre>
+      <id>T1537</id>
+    </mitre>
+  </rule>
+
+  <rule id="202824" level="5">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"DELETE_USER"</field>
+    <description>Google Workspace: user deleted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_admin,</group>
+  </rule>
+
+  <!-- Many accounts deleted by one admin: a destructive insider or a hijacked admin account. -->
+  <rule id="202825" level="12" frequency="10" timeframe="600">
+    <if_matched_sid>202824</if_matched_sid>
+    <same_field>gcp.protoPayload.authenticationInfo.principalEmail</same_field>
+    <description>Google Workspace: 10 users deleted in 10 minutes by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_admin,</group>
+    <mitre>
+      <id>T1531</id>
+    </mitre>
+  </rule>
+
+  <!-- ===================================================================================== -->
+  <!-- OAuth Token audit: third-party apps given access to mail and files                    -->
+  <!-- ===================================================================================== -->
+
+  <!-- A user let an app read or send their Gmail, or read all their Drive files. The narrow
+       drive.file scope (files the app made or was handed) is left out.
+       Google's OAuth Token reference calls the grant "authorize". Its "request" event (access asked
+       for, not given: a student asking for an app the admin has to approve), "deny" and "revoke"
+       list the same scopes, so this rule needs the event name as well as a mail or Drive scope.
+       In Cloud Logging the OAuth Token stream (oauth2.googleapis.com) has the methods Request,
+       GetToken, Deny and RevokeToken, and Google does not say which carries the authorize event, so
+       this rule takes it from every method but Deny and RevokeToken. -->
+  <rule id="202830" level="8">
+    <if_sid>202800</if_sid>
+    <field name="gcp.protoPayload.serviceName">^oauth2.googleapis.com$</field>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^(?!google\.identity\.oauth2\.(Deny|RevokeToken)$)</field>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"eventName":\s*"authorize"</field>
+    <field name="gcp.protoPayload.metadata.event" type="pcre2">"https://(mail\.google\.com/|www\.googleapis\.com/auth/(gmail\.(readonly|modify|send|compose|insert|settings\.sharing)|drive|drive\.readonly))"</field>
+    <description>Google Workspace: $(gcp.protoPayload.authenticationInfo.principalEmail) gave an app access to their Gmail or all of their Drive</description>
+    <options>no_full_log</options>
+    <group>google_workspace_oauth,</group>
+    <mitre>
+      <id>T1528</id>
+    </mitre>
+  </rule>
+
+  <!-- The consent-phishing pattern: many users granting mail or Drive access in a short time,
+       usually to one "free tool" pushed by a phishing email. -->
+  <rule id="202831" level="12" frequency="10" timeframe="1800">
+    <if_matched_sid>202830</if_matched_sid>
+    <different_field>gcp.protoPayload.authenticationInfo.principalEmail</different_field>
+    <description>Google Workspace: wave of app grants to Gmail or Drive across many users (possible consent phishing)</description>
+    <options>no_full_log</options>
+    <group>google_workspace_oauth,</group>
+    <mitre>
+      <id>T1528</id>
+      <id>T1566.002</id>
+    </mitre>
+  </rule>
+
+</group>

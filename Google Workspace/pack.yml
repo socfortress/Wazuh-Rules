@@ -1,0 +1,23 @@
+id: google-workspace
+title: Google Workspace
+summary: Account takeover (password spray, suspicious sign-ins, 2SV turned off, mail forwarding), super admin and 2SV enforcement changes, and consent phishing through OAuth app grants
+ranges: ["202800-202899"]
+files: ["202800-google_workspace.xml"]
+prerequisites:
+  - kind: other
+    text: Workspace data shared with Google Cloud (Admin console, Account settings, Legal and compliance, Sharing options, Enabled), which puts Login, Admin and OAuth Token audit logs in Cloud Logging at organization level
+  - kind: other
+    rules: ["202830-202831"]
+    text: OAuth Token logs, which Google shares only on Enterprise Standard and Plus, Education Standard and Plus, Voice Premier and Cloud Identity Premium; Login and Admin logs are shared on every edition
+  - kind: other
+    text: An organization-level log sink routing logName cloudaudit.googleapis.com entries of login.googleapis.com, admin.googleapis.com and oauth2.googleapis.com to the Pub/Sub topic the module reads
+  - kind: wazuh_module
+    text: Wazuh's gcp-pubsub module pulling that topic's subscription
+    snippet: |
+      <gcp-pubsub>
+        <pull_on_start>yes</pull_on_start>
+        <interval>1m</interval>
+        <project_id>PROJECT</project_id>
+        <subscription_name>SUBSCRIPTION</subscription_name>
+        <credentials_file>/var/ossec/wodles/gcloud/credentials.json</credentials_file>
+      </gcp-pubsub>
